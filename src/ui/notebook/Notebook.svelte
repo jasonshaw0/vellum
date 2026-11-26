@@ -6,6 +6,7 @@
   import { PageDoc } from "../../doc/pageDoc";
   import { parsePage, serializePage } from "../../doc/serialize";
   import { attachPenCapture } from "../../input/capture";
+  import { lookOf } from "../../pens/look";
   import { createPresetStore } from "../../pens/store";
   import type { PenPreset } from "../../pens/types";
   import { StrokeCache, paintPrepared, prepareStroke, type PreparedStroke } from "../../render/prepared";
@@ -14,6 +15,7 @@
   import { mustPrevent, resolveKey } from "../../view/keys";
   import { gestureRouter } from "../../view/gesture";
   import { pageToScreen, screenToPage, type Rect, type ViewTransform } from "../../view/mapper";
+  import { ERASER, LASSO, copyName, marginList, pushRecentColor, replacePinned, slotId, syncPinned, unpin, type ToolId } from "../../tools/tray";
   import { followScroll, inRect, isTap, pageView, screenLayout, stripView } from "../../view/strip";
   import { advance, afterStroke, boxAtTap, createBox, moveBox, newLine, onLine, resizeBox, setLines, type BoxEnv, type ZoomBox } from "../../view/zoomBox";
   import PenLab from "../penLab/PenLab.svelte";
@@ -21,7 +23,9 @@
   import { load, save } from "../storage";
   import type { SettingsStore } from "../settings/store.svelte";
   import PageView from "./PageView.svelte";
+  import QuickEdit from "./QuickEdit.svelte";
   import StatusCorner from "./StatusCorner.svelte";
+  import ToolMargin, { type MarginTool } from "./ToolMargin.svelte";
   import type { Tool } from "./tool";
 
   type Mode = "zoom" | "whole";
@@ -35,17 +39,18 @@
     box: (d: string) => `pcnotes.view.box.${d}`,
   };
 
-  let { settings }: { settings: SettingsStore } = $props();
+  interface Props {
+    settings: SettingsStore;
+    /** Opens Settings (the gear in the tool margin). */
+    onsettings?: () => void;
+  }
+  let { settings, onsettings = () => {} }: Props = $props();
   const keys = $derived(settings.current.keys);
 
   // ---------- pens ----------
   const store = createPresetStore(load(KEYS.pens));
   let storeVersion = $state(0);
   let activePenId = $state(store.get(load(KEYS.pen) ?? "")?.id ?? store.list()[0]!.id);
-  const presets = $derived.by(() => {
-    void storeVersion;
-    return store.list();
-  });
   const activePen: PenPreset = $derived.by(() => {
     void storeVersion;
     return store.get(activePenId) ?? store.list()[0]!;
@@ -54,11 +59,24 @@
   function storeChanged() {
     storeVersion++;
     save(KEYS.pens, store.serialize());
+    syncTools();
   }
   function selectPen(id: string) {
     activePenId = id;
     save(KEYS.pen, id);
   }
+  /** Pins new pens, drops deleted ones, and keeps the active pen one that exists. */
+  function syncTools() {
+    const ids = [...store.list().map((p) => p.id), ERASER, LASSO];
+    settings.update((s) => {
+      s.tools = syncPinned(s.tools, ids);
+    });
+    if (!store.get(activePenId)) {
+      const first = settings.current.tools.pinned.find((id) => store.get(id));
+      selectPen(first ?? store.list()[0]!.id);
+    }
+  }
+  syncTools();
 
   // ---------- page ----------
   // The page is fixed when the app opens; it does not jump to a new day at midnight.
@@ -220,11 +238,86 @@
   function setTool(t: Tool) {
     // Finish a gesture in progress with the tool it started with before switching.
     router.abort();
+    closeQuickEdit();
     tool = t;
     lassoPath = [];
     erasing = new Set();
     drag = null;
     if (t !== "lasso") selection = [];
+  }
+
+  // ---------- tool margin ----------
+  /** The margin's column is out (hover, Show tools); quick edit also keeps it out. */
+  let toolsOpen = $state(false);
+  /** The colour/size popover for the selected tool, beside it in the margin. */
+  let quick: { kind: "pen" | "eraser"; at: Vec; startColor: string } | null = $state.raw(null);
+  const currentId: ToolId = $derived.by(() => (tool === "eraser" ? ERASER : tool === "lasso" ? LASSO : activePenId));
+  const marginTools: MarginTool[] = $derived.by(() => {
+    void storeVersion;
+    return marginList(settings.current.tools.pinned, currentId).flatMap((id): MarginTool[] => {
+      if (id === ERASER) return [{ id, look: "eraser", name: "Eraser", size: eraserRadius }];
+      if (id === LASSO) return [{ id, look: "lasso", name: "Lasso" }];
+      const p = store.get(id);
+      return p ? [{ id, look: lookOf(p), color: p.color, size: p.size, name: p.name }] : [];
+    });
+  });
+
+  function pickTool(id: ToolId) {
+    closeQuickEdit();
+    toolsOpen = false;
+    if (id === ERASER) setTool("eraser");
+    else if (id === LASSO) setTool("lasso");
+    else if (store.get(id)) {
+      selectPen(id);
+      setTool("pen");
+    }
+  }
+
+  function reselectTool(id: ToolId, at: Vec) {
+    if (quick) return closeQuickEdit();
+    if (id === LASSO) return;
+    quick = { kind: id === ERASER ? "eraser" : "pen", at, startColor: activePen.color.toLowerCase() };
+  }
+
+  /** Closing quick edit files the pen's final colour under recent colours. */
+  function closeQuickEdit() {
+    const q = quick;
+    if (!q) return;
+    quick = null;
+    const c = activePen.color.toLowerCase();
+    if (q.kind !== "pen" || c === q.startColor) return;
+    settings.update((s) => {
+      s.tools.recentColors = pushRecentColor(s.tools.recentColors, c);
+    });
+  }
+
+  function quickChange(c: { color?: string; size: number }) {
+    if (!quick) return;
+    if (quick.kind === "eraser") {
+      settings.update((s) => {
+        s.tools.eraserRadius = c.size;
+      });
+      return;
+    }
+    let pen = activePen;
+    if (pen.builtin) {
+      // Built-ins are read-only: the first edit makes "<Name> 2" in its slot and unpins the built-in.
+      const copy = store.duplicate(pen.id, copyName(pen.name, store.list().map((p) => p.name)));
+      const old = pen.id;
+      settings.update((s) => {
+        s.tools = s.tools.pinned.includes(copy.id) ? unpin(s.tools, old) : replacePinned(s.tools, old, copy.id);
+      });
+      selectPen(copy.id);
+      pen = copy;
+    }
+    store.update({ ...pen, color: (c.color ?? pen.color).toLowerCase(), size: c.size });
+    storeChanged();
+  }
+
+  function openLab() {
+    closeQuickEdit();
+    toolsOpen = false;
+    labOpen = true;
   }
 
   function insideSelection(p: Vec): boolean {
@@ -236,6 +329,8 @@
 
   function start(t: Gesture, s: RawSample) {
     inGesture = true;
+    // Writing tucks the tools away.
+    toolsOpen = false;
     if (t === "pan") {
       pan = { screen: pageToScreen(inputView, s), scale: inputView.scale, box, scrollY };
     } else if (t === "pen") {
@@ -388,7 +483,13 @@
         if (mode === "whole") scrollY = Math.max(0, box.y - spacing * 3);
         return true;
       case "penLab":
-        labOpen = true;
+        openLab();
+        return true;
+      case "showTools":
+        if (toolsOpen || quick) {
+          closeQuickEdit();
+          toolsOpen = false;
+        } else toolsOpen = true;
         return true;
       case "slot1":
       case "slot2":
@@ -399,11 +500,8 @@
       case "slot7":
       case "slot8":
       case "slot9": {
-        const p = presets[Number(a.slice(4)) - 1];
-        if (p) {
-          selectPen(p.id);
-          setTool("pen");
-        }
+        const id = slotId(settings.current.tools.pinned, Number(a.slice(4)));
+        if (id) pickTool(id);
         return true;
       }
       case "eraser":
@@ -600,6 +698,31 @@
     <PageView paper={settings.current.paper} {prepared} version={docVersion} view={pageT} {live} {fade} selection={selectionBox} overlay={wholeOverlay} />
   {/if}
   <StatusCorner {date} unsaved={saveFailed} show={settings.current.appearance.showStatus} />
+  <div class="margin" style:width="{layout.column.x}px" style:height="{layout.pageArea.y + layout.pageArea.h}px">
+    <ToolMargin
+      tools={marginTools}
+      {currentId}
+      open={toolsOpen || quick !== null}
+      tuckDelayMs={settings.current.appearance.tuckDelayMs}
+      onpick={pickTool}
+      onreselect={reselectTool}
+      onopenchange={(o) => (toolsOpen = o)}
+      onlab={openLab}
+      {onsettings}
+    />
+  </div>
+  {#if quick}
+    <div class="quick" style:left="{layout.column.x + 6}px" style:top="{Math.max(8, Math.min(quick.at.y - 30, vh - (quick.kind === 'pen' ? 250 : 170)))}px">
+      <QuickEdit
+        kind={quick.kind}
+        color={activePen.color}
+        size={quick.kind === "pen" ? activePen.size : eraserRadius}
+        recent={settings.current.tools.recentColors}
+        onchange={quickChange}
+        onclose={closeQuickEdit}
+      />
+    </div>
+  {/if}
   <!-- One input surface over the window; strokes start only in the writing area. -->
   <div
     class="surface"
@@ -642,6 +765,17 @@
   }
   .surface.whole.grabbing {
     cursor: grabbing;
+  }
+  /* The left margin above the strip; over the input surface so it takes its own taps. */
+  .margin {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 4;
+  }
+  .quick {
+    position: absolute;
+    z-index: 5;
   }
   .lab {
     position: fixed;
