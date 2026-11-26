@@ -293,6 +293,11 @@
   function pickTool(id: ToolId) {
     closeQuickEdit();
     toolsOpen = false;
+    // With strokes selected, picking a pen only chooses what "Apply pen" uses; the selection stays.
+    if (tool === "lasso" && liveSelection.length && store.get(id)) {
+      selectPen(id);
+      return;
+    }
     if (id === ERASER) setTool("eraser");
     else if (id === LASSO) setTool("lasso");
     else if (store.get(id)) {
@@ -352,6 +357,24 @@
     labOpen = false;
     settingsOpen = true;
   }
+
+  /** Redraws the selected strokes with the current pen (undoable). */
+  function applyPen(): boolean {
+    if (readonly || !liveSelection.length) return false;
+    doc.restyle(liveSelection, $state.snapshot(activePen) as PenPreset);
+    changed();
+    return true;
+  }
+
+  /** Where the "Apply pen" button sits: just above the selection's top-right corner, on screen. */
+  const applyAt: Vec | null = $derived.by(() => {
+    const b = selectionRest;
+    if (tool !== "lasso" || !b || drag || readonly) return null;
+    const v = mode === "zoom" ? stripT : pageT;
+    const area = mode === "zoom" ? stripLayout.strip! : layout.pageArea;
+    const p = pageToScreen(v, { x: b.maxX, y: b.minY });
+    return { x: Math.min(Math.max(p.x, area.x + 150), area.x + area.w - 4), y: Math.min(Math.max(p.y - 8, area.y + 36), area.y + area.h - 4) };
+  });
 
   function insideSelection(p: Vec): boolean {
     const b = selectionRest;
@@ -561,6 +584,8 @@
       case "lasso":
         setTool(tool === "lasso" ? "pen" : "lasso");
         return true;
+      case "applyPen":
+        return applyPen();
       case "deleteSelection":
         if (readonly || !liveSelection.length) return false;
         doc.remove(liveSelection);
@@ -775,6 +800,19 @@
       {onlibrary}
     />
   </div>
+  {#if applyAt}
+    <button
+      type="button"
+      class="apply-pen"
+      style:left="{applyAt.x}px"
+      style:top="{applyAt.y}px"
+      title="Redraw the selected strokes with this pen"
+      onpointerdown={(e) => e.preventDefault()}
+      onclick={applyPen}
+    >
+      <span class="swatch" style:background={activePen.color}></span>Apply {activePen.name}
+    </button>
+  {/if}
   {#if quick}
     <div class="quick" style:left="{layout.column.x + 6}px" style:top="{Math.max(8, Math.min(quick.at.y - 30, vh - (quick.kind === 'pen' ? 250 : 170)))}px">
       <QuickEdit
@@ -845,6 +883,24 @@
   .quick {
     position: absolute;
     z-index: 5;
+  }
+  /* Bottom-right corner sits at the point given, so it never covers the selection. */
+  .apply-pen {
+    position: absolute;
+    z-index: 5;
+    transform: translate(-100%, -100%);
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    white-space: nowrap;
+    background: var(--panel);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  }
+  .apply-pen .swatch {
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 50%;
+    border: 1px solid var(--line);
   }
   .lab,
   .settings-layer {

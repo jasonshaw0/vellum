@@ -1,11 +1,13 @@
 // A page with an undo/redo history. Strokes are never mutated: changes
 // replace Stroke objects, so render caches keyed on object identity stay valid.
+import type { PenPreset } from "../pens/types";
 import type { Page, Stroke } from "./types";
 
 type Command =
   | { kind: "add"; stroke: Stroke }
   | { kind: "remove"; items: { stroke: Stroke; index: number }[] }
-  | { kind: "move"; ids: string[]; dx: number; dy: number };
+  | { kind: "move"; ids: string[]; dx: number; dy: number }
+  | { kind: "restyle"; items: { before: Stroke; after: Stroke }[] };
 
 const HISTORY_LIMIT = 500;
 
@@ -42,6 +44,16 @@ export class PageDoc {
   move(ids: string[], dx: number, dy: number): void {
     const present = ids.filter((id) => this.#strokes.some((s) => s.id === id));
     if (present.length && (dx !== 0 || dy !== 0)) this.#do({ kind: "move", ids: present, dx, dy });
+  }
+
+  /**
+   * Redraws strokes with another pen: same raw samples, new pen (its smoothing, colour,
+   * size...). Undoable; the stroke keeps its id and place in the drawing order.
+   */
+  restyle(ids: string[], pen: PenPreset): void {
+    const wanted = new Set(ids);
+    const items = this.#strokes.filter((s) => wanted.has(s.id)).map((before) => ({ before, after: { ...before, pen: structuredClone(pen) } }));
+    if (items.length) this.#do({ kind: "restyle", items });
   }
 
   undo(): boolean {
@@ -95,6 +107,9 @@ export class PageDoc {
       case "move":
         this.#translate(c.ids, c.dx, c.dy);
         break;
+      case "restyle":
+        this.#replace(new Map(c.items.map((i) => [i.after.id, i.after])));
+        break;
     }
   }
 
@@ -112,7 +127,15 @@ export class PageDoc {
       case "move":
         this.#translate(c.ids, -c.dx, -c.dy);
         break;
+      case "restyle":
+        this.#replace(new Map(c.items.map((i) => [i.before.id, i.before])));
+        break;
     }
+  }
+
+  /** Swaps strokes by id, keeping their order. */
+  #replace(by: Map<string, Stroke>): void {
+    this.#strokes = this.#strokes.map((s) => by.get(s.id) ?? s);
   }
 
   #translate(ids: string[], dx: number, dy: number): void {

@@ -31,6 +31,7 @@ export const DEFAULT_BINDINGS: KeyBindings = {
   showTools: [b("t")],
   eraser: [b("x")],
   lasso: [b("l")],
+  applyPen: [b("r")],
   slot1: [b("1")],
   slot2: [b("2")],
   slot3: [b("3")],

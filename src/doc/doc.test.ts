@@ -36,6 +36,21 @@ describe("PageDoc", () => {
     expect(d.version).toBeGreaterThan(v2);
   });
 
+  it("restyles strokes with another pen, keeping raw samples and order; undo restores the old pen", () => {
+    const d = new PageDoc({ id: "p", strokes: [stroke("A"), stroke("B", 20), stroke("C", 40)] });
+    const raw = d.strokes[1]!.raw;
+    const fountain = structuredClone(BUILTINS.find((b) => b.renderer === "nib")!);
+    d.restyle(["B"], fountain);
+    expect(ids(d)).toEqual(["A", "B", "C"]);
+    expect(d.strokes[1]!.pen.renderer).toBe("nib");
+    expect(d.strokes[1]!.raw).toBe(raw);
+    expect(d.strokes[0]!.pen.renderer).toBe(BUILTINS[0]!.renderer);
+    d.undo();
+    expect(d.strokes[1]!.pen).toEqual(BUILTINS[0]);
+    d.redo();
+    expect(d.strokes[1]!.pen.renderer).toBe("nib");
+  });
+
   it("puts erased strokes back in their original order on undo", () => {
     const d = new PageDoc({ id: "x", strokes: [] });
     for (const id of ["A", "B", "C", "D"]) d.add(stroke(id));
