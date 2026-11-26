@@ -19,6 +19,7 @@
   import { followScroll, inRect, isTap, pageView, screenLayout, stripView } from "../../view/strip";
   import { advance, afterStroke, boxAtTap, createBox, moveBox, newLine, onLine, resizeBox, setLines, type BoxEnv, type ZoomBox } from "../../view/zoomBox";
   import PenLab from "../penLab/PenLab.svelte";
+  import Settings from "../settings/Settings.svelte";
   import { createAutosaver } from "../autosave";
   import { load, save } from "../storage";
   import type { SettingsStore } from "../settings/store.svelte";
@@ -41,10 +42,8 @@
 
   interface Props {
     settings: SettingsStore;
-    /** Opens Settings (the gear in the tool margin). */
-    onsettings?: () => void;
   }
-  let { settings, onsettings = () => {} }: Props = $props();
+  let { settings }: Props = $props();
   const keys = $derived(settings.current.keys);
 
   // ---------- pens ----------
@@ -176,6 +175,11 @@
   // ---------- writing ----------
   let surface: HTMLDivElement | undefined = $state();
   let labOpen = $state(false);
+  /** The pen to show first when the Pen Lab opens. */
+  let labPenId = $state("");
+  let settingsOpen = $state(false);
+  /** Pen Lab or Settings covers the notebook: the pen is a pointer, never ink. */
+  const overlayOpen = $derived(labOpen || settingsOpen);
   let live: PreparedStroke | null = $state.raw(null);
   /** Where the pen hovers, in screen pixels. Kept on screen so the marker stays under
    *  the pen when the view moves (WASD, panning, advancing) without the pen moving. */
@@ -314,10 +318,20 @@
     storeChanged();
   }
 
-  function openLab() {
+  /** Pen Lab and Settings are never open together; opening one closes the other. */
+  function openLab(id?: string) {
     closeQuickEdit();
     toolsOpen = false;
+    settingsOpen = false;
+    labPenId = id && store.get(id) ? id : activePenId;
     labOpen = true;
+  }
+
+  function openSettings() {
+    closeQuickEdit();
+    toolsOpen = false;
+    labOpen = false;
+    settingsOpen = true;
   }
 
   function insideSelection(p: Vec): boolean {
@@ -404,7 +418,7 @@
   const router = gestureRouter<Gesture>(() => (panHeld ? "pan" : tool), { start, move: moveTo, end });
 
   $effect(() => {
-    if (!surface || labOpen) return;
+    if (!surface || overlayOpen) return;
     const el = surface;
     // Pointer events carry the Alt state too, so a missed keyup cannot leave panning stuck.
     const syncPan = (e: PointerEvent) => {
@@ -449,7 +463,7 @@
     el.addEventListener("pointercancel", onCancel);
     const detach = attachPenCapture(el, toPage, router, accept);
     return () => {
-      // Pen Lab mid-stroke: finish the stroke instead of dropping it.
+      // Pen Lab or Settings opened mid-stroke: finish the stroke instead of dropping it.
       router.abort();
       el.removeEventListener("pointerdown", onDown);
       el.removeEventListener("pointermove", onHover);
@@ -462,9 +476,15 @@
 
   // ---------- keyboard ----------
   function run(a: ActionId | "escape"): boolean {
+    // Settings closes itself on Esc; every other binding waits until it closes.
+    if (settingsOpen) return false;
     if (labOpen) {
       if (a === "escape" || a === "penLab") {
         labOpen = false;
+        return true;
+      }
+      if (a === "settings") {
+        openSettings();
         return true;
       }
       return false;
@@ -484,6 +504,9 @@
         return true;
       case "penLab":
         openLab();
+        return true;
+      case "settings":
+        openSettings();
         return true;
       case "showTools":
         if (toolsOpen || quick) {
@@ -570,7 +593,7 @@
   }
 
   function onWheel(e: WheelEvent) {
-    if (labOpen) return;
+    if (overlayOpen) return;
     if (mode === "whole") scrollY = Math.max(0, scrollY + e.deltaY / pageT.scale);
     else box = moveBox(box, 0, Math.sign(e.deltaY) * spacing, env);
   }
@@ -707,8 +730,8 @@
       onpick={pickTool}
       onreselect={reselectTool}
       onopenchange={(o) => (toolsOpen = o)}
-      onlab={openLab}
-      {onsettings}
+      onlab={() => openLab()}
+      onsettings={openSettings}
     />
   </div>
   {#if quick}
@@ -736,7 +759,12 @@
 
   {#if labOpen}
     <div class="lab">
-      <PenLab {store} onstorechange={storeChanged} onclose={() => (labOpen = false)} initialId={activePenId} />
+      <PenLab {store} onstorechange={storeChanged} onclose={() => (labOpen = false)} initialId={labPenId} />
+    </div>
+  {/if}
+  {#if settingsOpen}
+    <div class="settings-layer">
+      <Settings {settings} {store} onstorechange={storeChanged} onopenlab={openLab} onclose={() => (settingsOpen = false)} />
     </div>
   {/if}
 </div>
@@ -777,7 +805,8 @@
     position: absolute;
     z-index: 5;
   }
-  .lab {
+  .lab,
+  .settings-layer {
     position: fixed;
     inset: 0;
     z-index: 10;
