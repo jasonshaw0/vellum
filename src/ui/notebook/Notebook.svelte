@@ -13,9 +13,11 @@
   import { heldFromPointer, matches } from "../../keys/binding";
   import type { ActionId } from "../../keys/actions";
   import { mustPrevent, resolveKey } from "../../view/keys";
-  import { gestureRouter } from "../../view/gesture";
+  import { gestureRouter, gestureView } from "../../view/gesture";
   import { pageToScreen, screenToPage, type Rect, type ViewTransform } from "../../view/mapper";
-  import { ERASER, LASSO, copyName, marginList, pushRecentColor, replacePinned, slotId, syncPinned, unpin, type ToolId } from "../../tools/tray";
+  import { quickEdit as applyQuickEdit, type QuickChange } from "../../tools/quickEdit";
+  import { ERASER, LASSO, marginList, pushRecentColor, slotId, syncPinned, type ToolId } from "../../tools/tray";
+  import type { ToolSettings } from "../../settings/types";
   import { followScroll, inRect, isTap, pageView, screenLayout, stripView } from "../../view/strip";
   import { advance, afterStroke, boxAtTap, createBox, moveBox, newLine, onLine, resizeBox, setLines, type BoxEnv, type ZoomBox } from "../../view/zoomBox";
   import PenLab from "../penLab/PenLab.svelte";
@@ -162,6 +164,8 @@
   const stripT: ViewTransform = $derived(stripView(stripLayout.strip!, box));
   /** Where pen input lands on the page. */
   const inputView: ViewTransform = $derived(mode === "zoom" ? stripT : pageT);
+  /** The input view, frozen from pen-down to pen-up: moving the box mid-stroke only changes what is shown. */
+  const input = gestureView(() => inputView);
   /** Where a stroke may start: the strip, or the page column in whole mode. */
   const writingArea: Rect = $derived(layout.strip ?? layout.pageArea);
 
@@ -192,7 +196,7 @@
   let current: { raw: RawSample[]; pen: PenPreset; seed: number } | null = null;
 
   function toPage(cx: number, cy: number): Vec {
-    return screenToPage(inputView, { x: cx, y: cy });
+    return screenToPage(input.view(), { x: cx, y: cy });
   }
 
   function commit() {
@@ -296,28 +300,17 @@
   }
 
   /** Quick colour/size edit of any tool; shared by the margin's popover and Settings. */
-  function quickEdit(id: ToolId, c: { color?: string; size: number }): ToolId {
-    if (id === ERASER) {
+  function quickEdit(id: ToolId, c: QuickChange): ToolId {
+    const before = $state.snapshot(settings.current.tools) as ToolSettings;
+    const r = applyQuickEdit(store, before, activePenId, id, c);
+    if (r.tools !== before) {
       settings.update((s) => {
-        s.tools.eraserRadius = c.size;
+        s.tools = r.tools;
       });
-      return id;
     }
-    let pen = store.get(id);
-    if (!pen) return id;
-    if (pen.builtin) {
-      // Built-ins are read-only: the first edit makes "<Name> 2" in its slot and unpins the built-in.
-      const copy = store.duplicate(pen.id, copyName(pen.name, store.list().map((p) => p.name)));
-      const old = pen.id;
-      settings.update((s) => {
-        s.tools = s.tools.pinned.includes(copy.id) ? unpin(s.tools, old) : replacePinned(s.tools, old, copy.id);
-      });
-      if (activePenId === old) selectPen(copy.id);
-      pen = copy;
-    }
-    store.update({ ...pen, color: (c.color ?? pen.color).toLowerCase(), size: c.size });
-    storeChanged();
-    return pen.id;
+    if (r.activeId !== activePenId) selectPen(r.activeId);
+    if (id !== ERASER && store.get(r.id)) storeChanged();
+    return r.id;
   }
 
   function quickChange(c: { color?: string; size: number }) {
@@ -348,11 +341,13 @@
   }
 
   function start(t: Gesture, s: RawSample) {
+    input.freeze();
     inGesture = true;
     // Writing tucks the tools away.
     toolsOpen = false;
     if (t === "pan") {
-      pan = { screen: pageToScreen(inputView, s), scale: inputView.scale, box, scrollY };
+      const v = input.view();
+      pan = { screen: pageToScreen(v, s), scale: v.scale, box, scrollY };
     } else if (t === "pen") {
       current = { raw: [s], pen: structuredClone($state.snapshot(activePen)) as PenPreset, seed: doc.strokes.length + 1 };
       live = prepareStroke(current, false);
@@ -372,9 +367,9 @@
     if (!last) return;
     if (t === "pan") {
       if (!pan) return;
-      // Samples are mapped through the view as it is now, so go back to screen pixels;
-      // the page follows the pen.
-      const p = pageToScreen(inputView, last);
+      // Samples are mapped through the view frozen at pen-down, so go back to screen
+      // pixels through it; the page follows the pen.
+      const p = pageToScreen(input.view(), last);
       const dx = (p.x - pan.screen.x) / pan.scale;
       const dy = (p.y - pan.screen.y) / pan.scale;
       if (mode === "zoom") box = moveBox(pan.box, -dx, -dy, env);
@@ -398,6 +393,7 @@
   }
 
   function end(t: Gesture) {
+    input.release();
     inGesture = false;
     if (t === "pan") {
       pan = null;
@@ -584,6 +580,7 @@
       metaKey: e.metaKey,
       targetTag: (e.target as Element | null)?.tagName,
       targetType: (e.target as HTMLInputElement | null)?.type,
+      inPopover: e.target instanceof Element && e.target.closest("[role=dialog]") !== null,
     };
   }
 

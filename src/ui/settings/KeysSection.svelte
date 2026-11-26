@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ACTIONS, ACTION_IDS, MAX_BINDINGS, type ActionId } from "../../keys/actions";
   import { CAPTURE_START, captureStep, findConflict, formatBinding, matches, sameBinding, type Binding, type CaptureState } from "../../keys/binding";
-  import { addBinding, removeBinding, resetAction } from "../../keys/edit";
+  import { rebind, removeBinding, resetAction } from "../../keys/edit";
   import type { SettingsStore } from "./store.svelte";
 
   interface Props {
@@ -26,10 +26,7 @@
   }
 
   function apply(action: ActionId, index: number | null, binding: Binding) {
-    settings.update((s) => {
-      if (index !== null) removeBinding(s.keys, action, index);
-      addBinding(s.keys, action, binding);
-    });
+    settings.update((s) => rebind(s.keys, action, index, binding));
   }
 
   function finish(cap: { action: ActionId; index: number | null }, binding: Binding) {
@@ -40,7 +37,8 @@
       conflict = { ...cap, binding, other };
       return;
     }
-    if (cap.index !== null && current[cap.action].some((x, i) => i === cap.index && sameBinding(x, binding))) return;
+    // Already on this action (this chip or another one): keep everything as it is.
+    if (current[cap.action].some((x) => sameBinding(x, binding))) return;
     apply(cap.action, cap.index, binding);
   }
 

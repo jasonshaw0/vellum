@@ -25,3 +25,27 @@ describe("typing in fields", () => {
     expect(mustPrevent("undo")).toBe(false);
   });
 });
+
+describe("popover controls", () => {
+  it("leaves arrows and zoom keys to a slider or colour picker in an open popover", () => {
+    const pop = { targetTag: "INPUT", targetType: "range", inPopover: true };
+    expect(resolveKey(DEFAULT_BINDINGS, k("ArrowLeft", pop))).toBeNull();
+    expect(resolveKey(DEFAULT_BINDINGS, k("ArrowRight", pop))).toBeNull();
+    expect(resolveKey(DEFAULT_BINDINGS, k("ArrowUp", pop))).toBeNull();
+    expect(resolveKey(DEFAULT_BINDINGS, k("ArrowDown", pop))).toBeNull();
+    expect(resolveKey(DEFAULT_BINDINGS, k("q", pop))).toBeNull();
+    expect(resolveKey(DEFAULT_BINDINGS, k("e", { ...pop, targetType: "color" }))).toBeNull();
+  });
+
+  it("still runs other bindings from a popover control", () => {
+    const pop = { targetTag: "INPUT", targetType: "range", inPopover: true };
+    expect(resolveKey(DEFAULT_BINDINGS, k("Escape", pop))).toBe("escape");
+    expect(resolveKey(DEFAULT_BINDINGS, k("z", { ...pop, ctrlKey: true }))).toBe("undo");
+    expect(resolveKey(DEFAULT_BINDINGS, k("t", pop))).toBe("showTools");
+  });
+
+  it("moves the box with the arrows outside popovers", () => {
+    expect(resolveKey(DEFAULT_BINDINGS, k("ArrowLeft", { targetTag: "INPUT", targetType: "range" }))).toBe("moveLeft");
+    expect(resolveKey(DEFAULT_BINDINGS, k("ArrowLeft"))).toBe("moveLeft");
+  });
+});

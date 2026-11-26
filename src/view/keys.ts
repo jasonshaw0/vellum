@@ -13,9 +13,13 @@ export interface KeyInput {
   targetTag?: string;
   /** `type` of an input target; sliders and checkboxes do not take typed text. */
   targetType?: string;
+  /** The target is inside an open popover (quick edit): its slider and colour picker keep their own arrow keys. */
+  inPopover?: boolean;
 }
 
 const NON_TEXT_INPUTS = new Set(["range", "checkbox", "radio", "color", "button", "submit", "reset"]);
+/** Box actions a popover's controls take for themselves (arrows step a slider). */
+const BOX_ACTIONS = new Set<ActionId>(["moveLeft", "moveRight", "moveUp", "moveDown", "zoomIn", "zoomOut"]);
 
 function typingInField(k: KeyInput): boolean {
   const tag = k.targetTag?.toUpperCase();
@@ -32,6 +36,9 @@ export function mustPrevent(a: ActionId | "escape"): boolean {
 export function resolveKey(map: KeyBindings, k: KeyInput): ActionId | "escape" | null {
   if (typingInField(k)) return null;
   if (k.key === "Escape") return "escape";
-  for (const id of ACTION_IDS) if (map[id].some((b) => matches(b, k))) return id;
+  for (const id of ACTION_IDS) {
+    if (!map[id].some((b) => matches(b, k))) continue;
+    return k.inPopover && BOX_ACTIONS.has(id) ? null : id;
+  }
   return null;
 }

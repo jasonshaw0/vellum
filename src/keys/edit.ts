@@ -18,6 +18,17 @@ export function removeBinding(keys: KeyBindings, action: ActionId, index: number
   keys[action] = keys[action].filter((_, i) => i !== index);
 }
 
+/**
+ * Puts `bind` on an action, in place of the chip at `index` (or as a new chip when null).
+ * When the action already has it on any chip, nothing changes: dropping the old chip
+ * first would lose it, as adding the duplicate does nothing.
+ */
+export function rebind(keys: KeyBindings, action: ActionId, index: number | null, bind: Binding): void {
+  if (keys[action].some((x) => sameBinding(x, bind))) return;
+  if (index !== null) removeBinding(keys, action, index);
+  addBinding(keys, action, bind);
+}
+
 export function resetAction(keys: KeyBindings, action: ActionId): void {
   keys[action] = DEFAULT_BINDINGS[action].map((x) => ({ ...x }));
 }

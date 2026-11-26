@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_BINDINGS, type Binding, type KeyBindings } from "./binding";
-import { addBinding, removeBinding, resetAction } from "./edit";
+import { addBinding, rebind, removeBinding, resetAction } from "./edit";
 
 const b = (key: string): Binding => ({ key, ctrl: false, alt: false, shift: false, meta: false });
 const fresh = (): KeyBindings => JSON.parse(JSON.stringify(DEFAULT_BINDINGS));
@@ -53,5 +53,31 @@ describe("resetAction", () => {
     expect(k.undo).toEqual(DEFAULT_BINDINGS.undo);
     expect(k.undo).not.toBe(DEFAULT_BINDINGS.undo);
     expect(k.undo[0]).not.toBe(DEFAULT_BINDINGS.undo[0]);
+  });
+});
+
+describe("rebind", () => {
+  it("swaps the chip for the new key", () => {
+    const k = fresh();
+    rebind(k, "redo", 0, b("u"));
+    expect(k.redo.map((x) => x.key)).toEqual(["z", "u"]);
+    expect(k.redo.some((x) => x.ctrl && x.key === "y")).toBe(false);
+  });
+  it("keeps every chip when the action already has the key on another chip", () => {
+    const k = fresh();
+    const before = JSON.parse(JSON.stringify(k.moveLeft));
+    rebind(k, "moveLeft", 0, b("ArrowLeft"));
+    expect(k.moveLeft).toEqual(before);
+  });
+  it("takes the key from another action", () => {
+    const k = fresh();
+    rebind(k, "lasso", 0, b("x"));
+    expect(k.lasso).toEqual([b("x")]);
+    expect(k.eraser).toEqual([]);
+  });
+  it("adds a chip when no index is given", () => {
+    const k = fresh();
+    rebind(k, "lasso", null, b("k"));
+    expect(k.lasso).toEqual([b("l"), b("k")]);
   });
 });

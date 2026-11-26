@@ -2,6 +2,7 @@
 // so pressing a tool button mid-stroke cannot split a gesture between two tools.
 import type { CaptureHandlers } from "../input/capture";
 import type { RawSample } from "../engine/types";
+import type { ViewTransform } from "./mapper";
 
 export interface GestureHandlers<T> {
   start(tool: T, s: RawSample): void;
@@ -38,5 +39,23 @@ export function gestureRouter<T>(currentTool: () => T, h: GestureHandlers<T>): G
     onCancel: finish,
     active: () => active,
     abort: finish,
+  };
+}
+
+/**
+ * The view pen input maps through. It is frozen at pen-down, so a stroke keeps mapping
+ * through the same transform until the pen lifts; moving the view mid-stroke (advance,
+ * WASD, wheel, resize) only changes what is shown.
+ */
+export function gestureView(live: () => ViewTransform) {
+  let frozen: ViewTransform | null = null;
+  return {
+    view: (): ViewTransform => frozen ?? live(),
+    freeze(): void {
+      frozen = live();
+    },
+    release(): void {
+      frozen = null;
+    },
   };
 }
