@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { LINE_SPACING, PAGE_WIDTH } from "../engine/constants";
-import { pageToScreen, screenToPage, wholePageView, zoomLayout, OVERVIEW_SHARE, type ViewTransform } from "./mapper";
-import { MAX_ZOOM, advance, afterStroke, createBox, newLine, resizeBox, setZoom } from "./zoomBox";
+import { PAGE_WIDTH } from "../engine/constants";
+import { pageToScreen, screenToPage, type ViewTransform } from "./mapper";
+import { followScroll, isTap, pageView, screenLayout, stripView } from "./strip";
+import { advance, afterStroke, boxAtTap, createBox, lineOf, moveBox, onLine, resizeBox } from "./zoomBox";
 
 const VP = { x: 0, y: 0, w: 2560, h: 1600 };
 const close = (a: { x: number; y: number }, b: { x: number; y: number }) => {
@@ -11,84 +12,102 @@ const close = (a: { x: number; y: number }, b: { x: number; y: number }) => {
 
 describe("mappers", () => {
   it("round-trips page and screen points", () => {
-    const views: ViewTransform[] = [wholePageView(VP, 100), zoomLayout(VP, createBox(1.6)).box, zoomLayout(VP, createBox(1.6)).input];
+    const L = screenLayout(VP, "zoom", 0.22);
+    const box = createBox({ aspect: L.strip!.w / L.strip!.h, spacing: 64 }, 1.6);
+    const views: ViewTransform[] = [pageView(L.pageArea, 100), stripView(L.strip!, box)];
     for (const v of views) {
       const p = { x: 123.4, y: 567.8 };
       close(screenToPage(v, pageToScreen(v, p)), p);
     }
   });
 
-  it("whole page fits the page width to the viewport", () => {
-    const v = wholePageView(VP, 100);
-    close(screenToPage(v, { x: 0, y: 0 }), { x: 0, y: 100 });
-    close(screenToPage(v, { x: 2560, y: 0 }), { x: PAGE_WIDTH, y: 100 });
+  it("the page view fits the page width to the page area", () => {
+    const area = { x: 205, y: 0, w: 2150, h: 1224 };
+    const v = pageView(area, 100);
+    close(screenToPage(v, { x: 205, y: 0 }), { x: 0, y: 100 });
+    close(screenToPage(v, { x: 205 + 2150, y: 0 }), { x: PAGE_WIDTH, y: 100 });
   });
 });
 
-describe("zoom box", () => {
-  it("starts 800x500 at the default zoom on a 16:10 screen", () => {
-    const b = createBox(1.6);
-    expect(b.w).toBe(800);
-    expect(b.h).toBe(500);
+describe("strip writing", () => {
+  const env = { aspect: 2528 / 352, spacing: 64 };
+  it("sizes the box from lines visible and keeps the strip's shape", () => {
+    const b = createBox(env, 1.6);
+    expect(b.h).toBeCloseTo(102.4);
+    expect(b.w / b.h).toBeCloseTo(env.aspect);
+  });
+  it("puts the writing line's rule at 75% of the box", () => {
+    const b = onLine(createBox(env, 1.6), 3, 0, env);
+    expect(b.y + 0.75 * b.h).toBeCloseTo(192);
+    expect(lineOf(b, 64)).toBe(3);
+  });
+  it("never goes above line 1 or off the page sideways", () => {
+    const b = moveBox(createBox(env, 1.6), -5000, -5000, env);
+    expect(lineOf(b, 64)).toBe(1);
     expect(b.x).toBe(0);
-    expect(b.y).toBe(LINE_SPACING);
   });
-
-  it("maps the whole viewport onto the box, and shows the box at the screen's shape in the lower part", () => {
-    const box = createBox(1.6);
-    const l = zoomLayout(VP, box);
-    close(screenToPage(l.input, { x: 0, y: 0 }), { x: box.x, y: box.y });
-    close(screenToPage(l.input, { x: VP.w, y: VP.h }), { x: box.x + box.w, y: box.y + box.h });
-    const r = l.box.rect;
-    expect(r.w / r.h).toBeCloseTo(VP.w / VP.h, 6);
-    expect(r.y).toBeGreaterThanOrEqual(VP.h * OVERVIEW_SHARE);
-    expect(r.y + r.h).toBeLessThanOrEqual(VP.h);
-    close(screenToPage(l.box, { x: r.x, y: r.y }), { x: box.x, y: box.y });
+  it("moves to a tapped spot on the page", () => {
+    const b = boxAtTap(createBox(env, 1.6), { x: 500, y: 300 }, env);
+    expect(lineOf(b, 64)).toBe(5);
+    expect(b.x).toBeCloseTo(500 - 0.1 * b.w);
   });
-
-  it("shows the whole box with page around it in the overview", () => {
-    for (const vp of [VP, { x: 0, y: 0, w: 1600, h: 934 }]) {
-      const box = { ...createBox(vp.w / vp.h), y: 640 };
-      const ov = zoomLayout(vp, box).overview;
-      const top = pageToScreen(ov, { x: box.x, y: box.y });
-      const bottom = pageToScreen(ov, { x: box.x + box.w, y: box.y + box.h });
-      expect(top.y).toBeGreaterThan(ov.rect.y);
-      expect(bottom.y).toBeLessThan(ov.rect.y + ov.rect.h);
-      expect((bottom.y - top.y) / ov.rect.h).toBeLessThanOrEqual(0.6 + 1e-9);
-      // the page is centred horizontally
-      const left = pageToScreen(ov, { x: 0, y: 0 }).x, right = pageToScreen(ov, { x: PAGE_WIDTH, y: 0 }).x;
-      expect(left - ov.rect.x).toBeCloseTo(ov.rect.x + ov.rect.w - right, 6);
-    }
+  it("keeps line and x when strip height or spacing change", () => {
+    const b = onLine(createBox(env, 1.6), 7, 300, env);
+    const r = resizeBox(b, { aspect: 2528 / 480, spacing: 80 });
+    expect(lineOf(r, 80)).toBe(7);
+    expect(r.x).toBe(300);
+    expect(r.w / r.h).toBeCloseTo(2528 / 480);
   });
-
-  it("keeps the window's shape and stays on the page after a resize", () => {
-    const b = { ...createBox(1.6), x: PAGE_WIDTH - 800 };
-    const r = resizeBox(b, 0.9);
-    expect(r.x + r.w).toBeLessThanOrEqual(PAGE_WIDTH + 1e-9);
-    expect(r.h).toBeCloseTo(r.w / 0.9, 9);
+  it("keeps the line when spacing changes while the box is capped at the page width", () => {
+    const capped = { aspect: 20, spacing: 64 };
+    const b = onLine(createBox(capped, 3), 7, 0, capped);
+    expect(b.w).toBe(1600);
+    expect(lineOf(resizeBox(b, { aspect: 20, spacing: 80 }, 64), 80)).toBe(7);
   });
-
-  it("advances along the line and wraps at the right edge", () => {
-    const b = createBox(1.6);
-    expect(advance(b).x).toBeCloseTo(0.6 * b.w, 9);
-    const atEdge = { ...b, x: PAGE_WIDTH - b.w };
-    const wrapped = afterStroke(atEdge, { x: PAGE_WIDTH - 10, y: b.y + 10 });
-    expect(wrapped.x).toBe(0);
-    expect(wrapped.y).toBe(b.y + LINE_SPACING);
-    expect(newLine(b)).toMatchObject({ x: 0, y: b.y + LINE_SPACING });
+  it("caps the box at the page width", () => {
+    const b = createBox({ aspect: 20, spacing: 128 }, 3);
+    expect(b.w).toBe(1600);
+    expect(b.h).toBeCloseTo(80);
   });
-
-  it("stays put when the stroke ends left of the advance zone", () => {
-    const b = createBox(1.6);
-    expect(afterStroke(b, { x: b.x + 0.7 * b.w, y: b.y })).toEqual(b);
-    expect(afterStroke(b, { x: b.x + 0.8 * b.w, y: b.y }).x).toBeCloseTo(0.6 * b.w, 9);
+  it("advances by the step and wraps at the right edge", () => {
+    let b = createBox(env, 1.6);
+    b = advance(b, 0.6, env);
+    expect(b.x).toBeCloseTo(0.6 * b.w);
+    b = moveBox(b, 99999, 0, env);
+    b = advance(b, 0.6, env);
+    expect(b.x).toBe(0);
+    expect(lineOf(b, 64)).toBe(2);
   });
-
-  it("clamps zoom and keeps the centre", () => {
-    const b = { ...createBox(1.6), x: 300, y: 400 };
-    const z = setZoom(b, 99, 1.6);
-    expect(z.zoom).toBe(MAX_ZOOM);
-    expect(z.x + z.w / 2).toBeCloseTo(b.x + b.w / 2, 6);
-    expect(z.y + z.h / 2).toBeCloseTo(b.y + b.h / 2, 6);
+  it("only advances on lift when enabled and in the zone", () => {
+    const b = createBox(env, 1.6);
+    const end = { x: b.x + 0.9 * b.w, y: b.y };
+    expect(afterStroke(b, end, { zone: 0.25, step: 0.6, onLift: false }, env)).toEqual(b);
+    expect(afterStroke(b, end, { zone: 0.25, step: 0.6, onLift: true }, env).x).toBeGreaterThan(b.x);
+  });
+  it("maps the strip uniformly: x and y scale match", () => {
+    const L = screenLayout({ x: 0, y: 0, w: 2560, h: 1600 }, "zoom", 0.22);
+    const b = createBox({ aspect: L.strip!.w / L.strip!.h, spacing: 64 }, 1.6);
+    const v = stripView(L.strip!, b);
+    const p = screenToPage(v, { x: L.strip!.x + L.strip!.w, y: L.strip!.y + L.strip!.h });
+    expect(p.x - b.x).toBeCloseTo(b.w);
+    expect(p.y - b.y).toBeCloseTo(b.h);
+  });
+  it("lays out margins, page area above the strip, and whole mode", () => {
+    const L = screenLayout({ x: 0, y: 0, w: 2560, h: 1600 }, "zoom", 0.22);
+    expect(L.column.x).toBe(205);
+    expect(L.pageArea.y + L.pageArea.h).toBe(L.strip!.y - 8);
+    expect(screenLayout({ x: 0, y: 0, w: 2560, h: 1600 }, "whole", 0.22).strip).toBeNull();
+  });
+  it("scrolls the page only when the frame would leave it", () => {
+    const view = pageView({ x: 205, y: 0, w: 2150, h: 1220 }, 0);
+    const b = onLine(createBox(env, 1.6), 3, 0, env);
+    expect(followScroll(0, b, view)).toBe(0);
+    const far = onLine(b, 40, 0, env);
+    expect(followScroll(0, far, view)).toBeCloseTo(far.y - (1220 / view.scale) / 3);
+  });
+  it("tells taps from drags", () => {
+    expect(isTap({ x: 0, y: 0, t: 0 }, { x: 5, y: 5, t: 200 })).toBe(true);
+    expect(isTap({ x: 0, y: 0, t: 0 }, { x: 20, y: 0, t: 100 })).toBe(false);
+    expect(isTap({ x: 0, y: 0, t: 0 }, { x: 0, y: 0, t: 500 })).toBe(false);
   });
 });

@@ -32,4 +32,25 @@ describe("attachPenCapture", () => {
     el.dispatchEvent(pointer("pointerdown", { pointerId: 2 }));
     expect(log).toEqual(["start", "end", "start"]);
   });
+
+  it("does not capture or start a stroke where accept says no", () => {
+    const el = fakeElement();
+    const log: string[] = [];
+    let captured = 0;
+    el.setPointerCapture = () => void captured++;
+    attachPenCapture(
+      el as unknown as HTMLElement,
+      (x, y) => ({ x, y }),
+      { onStart: () => log.push("start"), onMove: () => log.push("move"), onEnd: () => log.push("end"), onCancel: () => log.push("cancel") },
+      (x) => x >= 100,
+    );
+    el.dispatchEvent(pointer("pointerdown", { clientX: 50 }));
+    el.dispatchEvent(pointer("pointermove", { clientX: 150 }));
+    el.dispatchEvent(pointer("pointerup", { clientX: 150, buttons: 0 }));
+    expect(log).toEqual([]);
+    expect(captured).toBe(0);
+    el.dispatchEvent(pointer("pointerdown", { clientX: 150 }));
+    expect(log).toEqual(["start"]);
+    expect(captured).toBe(1);
+  });
 });

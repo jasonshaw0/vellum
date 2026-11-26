@@ -5,22 +5,22 @@
     date: string;
     pen: PenPreset;
     tool: string;
-    zoom: number;
+    lines: number;
     selected: number;
     unsaved?: boolean;
   }
-  let { date, pen, tool, zoom, selected, unsaved = false }: Props = $props();
+  let { date, pen, tool, lines, selected, unsaved = false }: Props = $props();
 </script>
 
-<!-- Status only: the whole window is the writing surface in zoom mode, so nothing here takes input. -->
+<!-- Status only: the input surface covers the window, so nothing here takes input. -->
 <div class="hud">
   <span class="date">{date}</span>
   {#if unsaved}<span class="unsaved">Not saved: storage is full</span>{/if}
   <span class="pen"><span class="swatch" style:background={pen.color}></span>{pen.name}</span>
   {#if tool !== "pen"}<span class="tool">{tool}</span>{/if}
   {#if selected > 0}<span>{selected} selected</span>{/if}
-  <span class="muted">box ×{zoom.toFixed(2)}</span>
-  <span class="muted keys">WASD move · Q/E zoom · Alt+pen pan · M whole page · Space along · Enter next line · X eraser · L lasso · P pens</span>
+  <span class="muted">{lines.toFixed(1)} lines</span>
+  <span class="muted keys">WASD move · Q/E lines · Alt+pen pan · M whole page · Space along · Enter next line · X eraser · L lasso · P pens</span>
 </div>
 
 <style>
@@ -28,9 +28,13 @@
     position: absolute;
     left: 8px;
     top: 8px;
+    /* Stays inside the left margin (see MARGIN_MIN / 8% in view/strip.ts) so it never covers the page. */
+    max-width: calc(max(140px, 8vw) - 16px);
+    box-sizing: border-box;
     display: flex;
-    gap: 0.9rem;
-    align-items: center;
+    flex-direction: column;
+    gap: 0.3rem;
+    align-items: flex-start;
     padding: 0.3rem 0.7rem;
     border-radius: 6px;
     background: rgba(31, 36, 48, 0.82);

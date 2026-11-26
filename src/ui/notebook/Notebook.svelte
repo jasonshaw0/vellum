@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { LINE_SPACING } from "../../engine/constants";
+  import { onMount, untrack } from "svelte";
   import type { RawSample, Vec } from "../../engine/types";
   import { localDateKey } from "../../doc/date";
   import { eraserHits, lassoSelect, selectionBounds } from "../../doc/hit";
@@ -14,8 +13,9 @@
   import type { ActionId } from "../../keys/actions";
   import { mustPrevent, resolveKey } from "../../view/keys";
   import { gestureRouter } from "../../view/gesture";
-  import { pageToScreen, screenToPage, wholePageView, zoomLayout, type Rect, type ViewTransform } from "../../view/mapper";
-  import { advance, afterStroke, createBox, moveBox, newLine, resizeBox, setZoom, type ZoomBox } from "../../view/zoomBox";
+  import { pageToScreen, screenToPage, type Rect, type ViewTransform } from "../../view/mapper";
+  import { followScroll, inRect, isTap, pageView, screenLayout, stripView } from "../../view/strip";
+  import { advance, afterStroke, boxAtTap, createBox, moveBox, newLine, onLine, resizeBox, setLines, type BoxEnv, type ZoomBox } from "../../view/zoomBox";
   import PenLab from "../penLab/PenLab.svelte";
   import { createAutosaver } from "../autosave";
   import { load, save } from "../storage";
@@ -95,37 +95,68 @@
   // ---------- view ----------
   let vw = $state(window.innerWidth);
   let vh = $state(window.innerHeight);
-  const aspect = $derived(vw / vh);
+  const writing = $derived(settings.current.writing);
+  const spacing = $derived(settings.current.paper.spacing);
   let mode: Mode = $state(load(KEYS.mode) === "whole" ? "whole" : "zoom");
-  let box: ZoomBox = $state.raw(loadBox());
   let scrollY = $state(0);
 
+  /** The strip layout; it also sizes the box in whole mode, so the box keeps its shape. */
+  const stripLayout = $derived(screenLayout({ x: 0, y: 0, w: vw, h: vh }, "zoom", writing.stripHeight));
+  // Whole mode still has the old toolbar across the top (until the tool margin replaces it).
+  const layout = $derived(
+    mode === "zoom" ? stripLayout : screenLayout({ x: 0, y: TOOLBAR_H, w: vw, h: Math.max(1, vh - TOOLBAR_H) }, "whole", writing.stripHeight),
+  );
+  const env: BoxEnv = $derived({ aspect: stripLayout.strip!.w / stripLayout.strip!.h, spacing });
+  let box: ZoomBox = $state.raw(loadBox());
+
   function loadBox(): ZoomBox {
-    const a = window.innerWidth / window.innerHeight;
+    const e = env;
+    const num = (n: unknown) => typeof n === "number" && Number.isFinite(n);
     try {
       const b = JSON.parse(load(KEYS.box(date)) ?? "null");
-      if (b && [b.x, b.y, b.zoom].every((n) => typeof n === "number" && Number.isFinite(n))) {
-        return resizeBox({ ...createBox(a, b.zoom), x: b.x, y: b.y }, a);
+      if (b && num(b.x) && num(b.y)) {
+        if (num(b.lines)) return moveBox({ ...createBox(e, b.lines), x: b.x, y: b.y }, 0, 0, e);
+        // Saved before the strip as { x, y, zoom }, with y the top of the old box.
+        if (num(b.zoom)) return onLine(createBox(e, writing.stripLines), Math.max(1, Math.round(b.y / e.spacing) + 1), b.x, e);
       }
     } catch {
       // fall through to a fresh box
     }
-    return createBox(a);
+    return createBox(e, writing.stripLines);
   }
 
   $effect(() => {
-    save(KEYS.box(date), JSON.stringify({ x: box.x, y: box.y, zoom: box.zoom }));
+    save(KEYS.box(date), JSON.stringify({ x: box.x, y: box.y, lines: box.lines }));
   });
   $effect(() => {
     save(KEYS.mode, mode);
   });
 
-  const viewport: Rect = $derived({ x: 0, y: 0, w: vw, h: vh });
-  const layout = $derived(zoomLayout(viewport, box));
-  const pageArea: Rect = $derived({ x: 0, y: TOOLBAR_H, w: vw, h: Math.max(1, vh - TOOLBAR_H) });
-  const wholeView: ViewTransform = $derived(wholePageView(pageArea, scrollY));
+  // Re-size the box when the window, strip height or line spacing change, keeping its line and x.
+  let sizedFor: BoxEnv | null = null;
+  $effect(() => {
+    const e = env;
+    const prev = sizedFor;
+    sizedFor = e;
+    if (!prev || (prev.aspect === e.aspect && prev.spacing === e.spacing)) return;
+    box = resizeBox(untrack(() => box), e, prev.spacing);
+  });
+
+  /** The page at normal size, in the page area. */
+  const pageT: ViewTransform = $derived(pageView(layout.pageArea, scrollY));
+  /** The magnified strip (zoom mode). */
+  const stripT: ViewTransform = $derived(stripView(stripLayout.strip!, box));
   /** Where pen input lands on the page. */
-  const inputView: ViewTransform = $derived(mode === "zoom" ? layout.input : wholeView);
+  const inputView: ViewTransform = $derived(mode === "zoom" ? stripT : pageT);
+  /** Where a stroke may start: the strip, or the page column in whole mode. */
+  const writingArea: Rect = $derived(layout.strip ?? layout.pageArea);
+
+  // The page scrolls only when the red frame would leave the page area.
+  $effect(() => {
+    if (mode !== "zoom") return;
+    const b = box, area = layout.pageArea;
+    scrollY = untrack(() => followScroll(scrollY, b, pageView(area, scrollY)));
+  });
 
   // ---------- writing ----------
   let surface: HTMLDivElement | undefined = $state();
@@ -134,7 +165,11 @@
   /** Where the pen hovers, in screen pixels. Kept on screen so the marker stays under
    *  the pen when the view moves (WASD, panning, advancing) without the pen moving. */
   let hoverScreen = $state.raw<Vec | null>(null);
-  const hover: Vec | null = $derived(hoverScreen ? toPage(hoverScreen.x, hoverScreen.y) : null);
+  /** A gesture is in progress; it maps through the input view wherever the pen goes. */
+  let inGesture = $state(false);
+  /** The pen is over where it writes, or mid-gesture: the crosshair and eraser ring show. */
+  const penWriting = $derived(inGesture || (hoverScreen !== null && inRect(writingArea, hoverScreen)));
+  const hover: Vec | null = $derived(hoverScreen ? screenToPage(penWriting ? inputView : pageT, hoverScreen) : null);
   let current: { raw: RawSample[]; pen: PenPreset; seed: number } | null = null;
 
   function toPage(cx: number, cy: number): Vec {
@@ -148,7 +183,10 @@
     if (!c) return;
     doc.add({ id: crypto.randomUUID(), raw: c.raw, pen: c.pen, seed: c.seed });
     changed();
-    if (mode === "zoom") box = afterStroke(box, c.raw[c.raw.length - 1]!);
+    if (mode === "zoom") {
+      const w = writing;
+      box = afterStroke(box, c.raw[c.raw.length - 1]!, { zone: w.advanceZone, step: w.advanceStep, onLift: w.advanceOnLift }, env);
+    }
   }
 
   // ---------- tools ----------
@@ -200,6 +238,7 @@
   }
 
   function start(t: Gesture, s: RawSample) {
+    inGesture = true;
     if (t === "pan") {
       pan = { screen: pageToScreen(inputView, s), scale: inputView.scale, box, scrollY };
     } else if (t === "pen") {
@@ -226,7 +265,7 @@
       const p = pageToScreen(inputView, last);
       const dx = (p.x - pan.screen.x) / pan.scale;
       const dy = (p.y - pan.screen.y) / pan.scale;
-      if (mode === "zoom") box = moveBox(pan.box, -dx, -dy);
+      if (mode === "zoom") box = moveBox(pan.box, -dx, -dy, env);
       else scrollY = Math.max(0, pan.scrollY - dy);
     } else if (t === "pen") {
       if (!current) return;
@@ -247,6 +286,7 @@
   }
 
   function end(t: Gesture) {
+    inGesture = false;
     if (t === "pan") {
       pan = null;
       return;
@@ -289,17 +329,41 @@
       if (e.pointerType !== "touch") hoverScreen = { x: e.clientX, y: e.clientY };
     };
     const onLeave = () => (hoverScreen = null);
+    // A pen tap on the page above the strip moves the box there; drags there do nothing.
+    let tap: { id: number; x: number; y: number; t: number } | null = null;
+    const onDown = (e: PointerEvent) => {
+      syncPan(e);
+      tap = null;
+      const p = { x: e.clientX, y: e.clientY };
+      if (mode === "zoom" && (e.pointerType === "pen" || e.pointerType === "mouse") && e.button === 0 && inRect(layout.pageArea, p)) {
+        tap = { id: e.pointerId, ...p, t: e.timeStamp };
+      }
+    };
+    const onUp = (e: PointerEvent) => {
+      const down = tap;
+      if (!down || e.pointerId !== down.id) return;
+      tap = null;
+      if (mode === "zoom" && isTap(down, { x: e.clientX, y: e.clientY, t: e.timeStamp })) {
+        box = boxAtTap(box, screenToPage(pageT, down), env);
+      }
+    };
+    const onCancel = () => (tap = null);
+    const accept = (cx: number, cy: number) => inRect(writingArea, { x: cx, y: cy });
     // Registered before the capture so Alt is known when the gesture starts.
-    el.addEventListener("pointerdown", syncPan);
+    el.addEventListener("pointerdown", onDown);
     el.addEventListener("pointermove", onHover);
     el.addEventListener("pointerleave", onLeave);
-    const detach = attachPenCapture(el, toPage, router);
+    el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointercancel", onCancel);
+    const detach = attachPenCapture(el, toPage, router, accept);
     return () => {
-      // Mode switch or Pen Lab mid-stroke: finish the stroke instead of dropping it.
+      // Pen Lab mid-stroke: finish the stroke instead of dropping it.
       router.abort();
-      el.removeEventListener("pointerdown", syncPan);
+      el.removeEventListener("pointerdown", onDown);
       el.removeEventListener("pointermove", onHover);
       el.removeEventListener("pointerleave", onLeave);
+      el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointercancel", onCancel);
       detach();
     };
   });
@@ -321,8 +385,10 @@
         if (doc.redo()) changed();
         return true;
       case "toggleMode":
+        // Finish a stroke in progress in the mode it started in.
+        router.abort();
         mode = mode === "zoom" ? "whole" : "zoom";
-        if (mode === "whole") scrollY = Math.max(0, box.y - LINE_SPACING * 3);
+        if (mode === "whole") scrollY = Math.max(0, box.y - spacing * 3);
         return true;
       case "penLab":
         labOpen = true;
@@ -360,15 +426,15 @@
         else setTool("pen");
         return true;
       case "advance":
-        if (mode === "zoom") box = advance(box);
-        else scrollY += (0.5 * pageArea.h) / wholeView.scale;
+        if (mode === "zoom") box = advance(box, writing.advanceStep, env);
+        else scrollY += (0.5 * layout.pageArea.h) / pageT.scale;
         return true;
       case "newLine":
-        if (mode === "zoom") box = newLine(box);
+        if (mode === "zoom") box = newLine(box, env);
         return mode === "zoom";
       case "zoomIn":
       case "zoomOut":
-        if (mode === "zoom") box = setZoom(box, box.zoom + (a === "zoomIn" ? 0.25 : -0.25), aspect);
+        if (mode === "zoom") box = setLines(box, box.lines + (a === "zoomIn" ? -0.2 : 0.2), env);
         return mode === "zoom";
       case "moveLeft":
       case "moveRight":
@@ -376,8 +442,8 @@
       case "moveDown": {
         const dx = a === "moveLeft" ? -0.3 : a === "moveRight" ? 0.3 : 0;
         const dy = a === "moveUp" ? -1 : a === "moveDown" ? 1 : 0;
-        if (mode === "zoom") box = moveBox(box, dx * box.w, dy * LINE_SPACING);
-        else scrollY = Math.max(0, scrollY + dy * LINE_SPACING * 2);
+        if (mode === "zoom") box = moveBox(box, dx * box.w, dy * spacing, env);
+        else scrollY = Math.max(0, scrollY + dy * spacing * 2);
         return true;
       }
       default:
@@ -410,15 +476,14 @@
 
   function onWheel(e: WheelEvent) {
     if (labOpen) return;
-    if (mode === "whole") scrollY = Math.max(0, scrollY + e.deltaY / wholeView.scale);
-    else box = moveBox(box, 0, Math.sign(e.deltaY) * LINE_SPACING);
+    if (mode === "whole") scrollY = Math.max(0, scrollY + e.deltaY / pageT.scale);
+    else box = moveBox(box, 0, Math.sign(e.deltaY) * spacing, env);
   }
 
   onMount(() => {
     const onResize = () => {
       vw = window.innerWidth;
       vh = window.innerHeight;
-      box = resizeBox(box, vw / vh);
     };
     const flush = () => autosaver.flush();
     const onHidden = () => {
@@ -465,7 +530,7 @@
 
   /** Lasso path, eraser ring and the selection being dragged; drawn in every view. */
   const toolOverlay = $derived.by(() => {
-    const path = lassoPath, t = tool, h = hover, r = eraserRadius, d = drag, moving = movingStrokes;
+    const path = lassoPath, t = tool, h = penWriting ? hover : null, r = eraserRadius, d = drag, moving = movingStrokes;
     return (ctx: CanvasRenderingContext2D, v: ViewTransform) => {
       if (path.length > 1) {
         ctx.strokeStyle = "#3b5bab";
@@ -493,8 +558,9 @@
     };
   });
 
-  const overviewOverlay = $derived.by(() => {
-    const b = box, h = hover, extra = toolOverlay;
+  /** The page: the red frame showing what the strip shows, and where the pen is in it. */
+  const pageOverlay = $derived.by(() => {
+    const b = box, h = penWriting ? hover : null, extra = toolOverlay;
     return (ctx: CanvasRenderingContext2D, v: ViewTransform) => {
       ctx.strokeStyle = "#d6453d";
       ctx.lineWidth = 2 / v.scale;
@@ -509,18 +575,19 @@
     };
   });
 
-  const boxOverlay = $derived.by(() => {
-    const b = box, h = hover, t = tool, extra = toolOverlay;
+  /** The strip: the faint advance zone at its right end, and the crosshair. */
+  const stripOverlay = $derived.by(() => {
+    const b = box, zone = writing.advanceZone, h = penWriting ? hover : null, t = tool, extra = toolOverlay;
     return (ctx: CanvasRenderingContext2D, v: ViewTransform) => {
       ctx.fillStyle = "rgba(214, 69, 61, 0.06)";
-      ctx.fillRect(b.x + 0.75 * b.w, b.y, 0.25 * b.w, b.h);
+      ctx.fillRect(b.x + (1 - zone) * b.w, b.y, zone * b.w, b.h);
       if (h && t !== "eraser") crosshair(ctx, v, h);
       extra(ctx, v);
     };
   });
 
   const wholeOverlay = $derived.by(() => {
-    const h = hover, t = tool, extra = toolOverlay;
+    const h = penWriting ? hover : null, t = tool, extra = toolOverlay;
     return (ctx: CanvasRenderingContext2D, v: ViewTransform) => {
       if (h && t !== "eraser") crosshair(ctx, v, h);
       extra(ctx, v);
@@ -530,10 +597,9 @@
 
 <div class="notebook" onwheel={onWheel}>
   {#if mode === "zoom"}
-    <PageView paper={settings.current.paper} {prepared} version={docVersion} view={layout.overview} {live} {fade} selection={selectionBox} overlay={overviewOverlay} />
-    <PageView paper={settings.current.paper} {prepared} version={docVersion} view={layout.box} {live} {fade} selection={selectionBox} overlay={boxOverlay} frame />
-    <Hud {date} pen={activePen} tool={panHeld || pan ? "pan" : tool} zoom={box.zoom} selected={liveSelection.length} unsaved={saveFailed} />
-    <div class="surface zoom" bind:this={surface}></div>
+    <PageView paper={settings.current.paper} {prepared} version={docVersion} view={pageT} {live} {fade} selection={selectionBox} overlay={pageOverlay} />
+    <PageView paper={settings.current.paper} {prepared} version={docVersion} view={stripT} {live} {fade} selection={selectionBox} overlay={stripOverlay} frame />
+    <Hud {date} pen={activePen} tool={panHeld || pan ? "pan" : tool} lines={box.lines} selected={liveSelection.length} unsaved={saveFailed} />
   {:else}
     <header class="toolbar" style:height="{TOOLBAR_H}px">
       <span class="date">{date}</span>
@@ -556,9 +622,18 @@
         onlab={() => run("penLab")}
       />
     </header>
-    <PageView paper={settings.current.paper} {prepared} version={docVersion} view={wholeView} {live} {fade} selection={selectionBox} overlay={wholeOverlay} />
-    <div class="surface whole" class:panning={panHeld} class:grabbing={pan !== null} style:top="{TOOLBAR_H}px" bind:this={surface}></div>
+    <PageView paper={settings.current.paper} {prepared} version={docVersion} view={pageT} {live} {fade} selection={selectionBox} overlay={wholeOverlay} />
   {/if}
+  <!-- One input surface over the window; strokes start only in the writing area. -->
+  <div
+    class="surface"
+    class:zoom={mode === "zoom"}
+    class:whole={mode === "whole"}
+    class:writing={penWriting}
+    class:panning={panHeld}
+    class:grabbing={pan !== null}
+    bind:this={surface}
+  ></div>
 
   {#if labOpen}
     <div class="lab">
@@ -576,19 +651,17 @@
   }
   .surface {
     position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    inset: 0;
     z-index: 2;
   }
-  .surface.zoom {
-    top: 0;
+  /* Over the strip the app draws its own crosshair; elsewhere a normal pointer. */
+  .surface.zoom.writing {
     cursor: none;
   }
-  .surface.whole {
+  .surface.whole.writing {
     cursor: crosshair;
   }
-  .surface.whole.panning {
+  .surface.whole.writing.panning {
     cursor: grab;
   }
   .surface.whole.grabbing {
