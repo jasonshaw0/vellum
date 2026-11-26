@@ -19,6 +19,7 @@
   import PenLab from "../penLab/PenLab.svelte";
   import { createAutosaver } from "../autosave";
   import { load, save } from "../storage";
+  import { createSettingsStore } from "../settings/store.svelte";
   import Hud from "./Hud.svelte";
   import PageView from "./PageView.svelte";
   import PenBar from "./PenBar.svelte";
@@ -37,6 +38,7 @@
   };
 
   // ---------- pens ----------
+  const settings = createSettingsStore();
   const store = createPresetStore(load(KEYS.pens));
   let storeVersion = $state(0);
   let activePenId = $state(store.get(load(KEYS.pen) ?? "")?.id ?? store.list()[0]!.id);
@@ -528,8 +530,8 @@
 
 <div class="notebook" onwheel={onWheel}>
   {#if mode === "zoom"}
-    <PageView {prepared} version={docVersion} view={layout.overview} {live} {fade} selection={selectionBox} overlay={overviewOverlay} />
-    <PageView {prepared} version={docVersion} view={layout.box} {live} {fade} selection={selectionBox} overlay={boxOverlay} frame />
+    <PageView paper={settings.current.paper} {prepared} version={docVersion} view={layout.overview} {live} {fade} selection={selectionBox} overlay={overviewOverlay} />
+    <PageView paper={settings.current.paper} {prepared} version={docVersion} view={layout.box} {live} {fade} selection={selectionBox} overlay={boxOverlay} frame />
     <Hud {date} pen={activePen} tool={panHeld || pan ? "pan" : tool} zoom={box.zoom} selected={liveSelection.length} unsaved={saveFailed} />
     <div class="surface zoom" bind:this={surface}></div>
   {:else}
@@ -554,7 +556,7 @@
         onlab={() => run("penLab")}
       />
     </header>
-    <PageView {prepared} version={docVersion} view={wholeView} {live} {fade} selection={selectionBox} overlay={wholeOverlay} />
+    <PageView paper={settings.current.paper} {prepared} version={docVersion} view={wholeView} {live} {fade} selection={selectionBox} overlay={wholeOverlay} />
     <div class="surface whole" class:panning={panHeld} class:grabbing={pan !== null} style:top="{TOOLBAR_H}px" bind:this={surface}></div>
   {/if}
 
