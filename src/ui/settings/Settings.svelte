@@ -3,6 +3,7 @@
   import { load, save } from "../storage";
   import AppearanceSection from "./AppearanceSection.svelte";
   import PaperSection from "./PaperSection.svelte";
+  import ToolsSection from "./ToolsSection.svelte";
   import WritingSection from "./WritingSection.svelte";
   import type { SettingsStore } from "./store.svelte";
 
@@ -10,17 +11,23 @@
     settings: SettingsStore;
     /** The notebook's pens (for the Tools section). */
     store: PresetStore;
+    /** Bumps when the pens change, so lists redraw. */
+    version: number;
+    /** The selected pen (what "New pen" copies). */
+    activeId: string;
+    /** Colour/size edit of a tool, with the margin's copy-on-edit rule. */
+    onquickedit(id: string, change: { color?: string; size: number }): void;
     /** Called after any change to the pen store. */
     onstorechange(): void;
     /** Closes Settings and opens the Pen Lab, on the given pen if any. */
     onopenlab(id?: string): void;
     onclose(): void;
   }
-  // store, onstorechange and onopenlab are for the Tools section.
-  let { settings, onclose }: Props = $props();
+  let { settings, store, version, activeId, onquickedit, onstorechange, onopenlab, onclose }: Props = $props();
 
   /** The section list, in order. New sections are added here and rendered below. */
   const SECTIONS = [
+    { id: "tools", label: "Tools" },
     { id: "paper", label: "Paper" },
     { id: "writing", label: "Writing" },
     { id: "appearance", label: "Appearance" },
@@ -30,7 +37,7 @@
   const SECTION_KEY = "pcnotes.settings.section";
   const known = (v: string | null): v is SectionId => SECTIONS.some((s) => s.id === v);
   const saved = load(SECTION_KEY);
-  let section: SectionId = $state(known(saved) ? saved : "paper");
+  let section: SectionId = $state(known(saved) ? saved : "tools");
 
   function pick(id: SectionId) {
     section = id;
@@ -75,7 +82,9 @@
       <button type="button" class="close" title="Back to the notebook (Esc)" aria-label="Close settings" onclick={onclose}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
       </button>
-      {#if section === "paper"}
+      {#if section === "tools"}
+        <ToolsSection {settings} {store} {version} {activeId} {onquickedit} {onstorechange} {onopenlab} />
+      {:else if section === "paper"}
         <PaperSection {settings} />
       {:else if section === "writing"}
         <WritingSection {settings} />

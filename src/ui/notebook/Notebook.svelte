@@ -295,15 +295,16 @@
     });
   }
 
-  function quickChange(c: { color?: string; size: number }) {
-    if (!quick) return;
-    if (quick.kind === "eraser") {
+  /** Quick colour/size edit of any tool; shared by the margin's popover and Settings. */
+  function quickEdit(id: ToolId, c: { color?: string; size: number }) {
+    if (id === ERASER) {
       settings.update((s) => {
         s.tools.eraserRadius = c.size;
       });
       return;
     }
-    let pen = activePen;
+    let pen = store.get(id);
+    if (!pen) return;
     if (pen.builtin) {
       // Built-ins are read-only: the first edit makes "<Name> 2" in its slot and unpins the built-in.
       const copy = store.duplicate(pen.id, copyName(pen.name, store.list().map((p) => p.name)));
@@ -311,11 +312,15 @@
       settings.update((s) => {
         s.tools = s.tools.pinned.includes(copy.id) ? unpin(s.tools, old) : replacePinned(s.tools, old, copy.id);
       });
-      selectPen(copy.id);
+      if (activePenId === old) selectPen(copy.id);
       pen = copy;
     }
     store.update({ ...pen, color: (c.color ?? pen.color).toLowerCase(), size: c.size });
     storeChanged();
+  }
+
+  function quickChange(c: { color?: string; size: number }) {
+    if (quick) quickEdit(quick.kind === "eraser" ? ERASER : activePenId, c);
   }
 
   /** Pen Lab and Settings are never open together; opening one closes the other. */
@@ -764,7 +769,7 @@
   {/if}
   {#if settingsOpen}
     <div class="settings-layer">
-      <Settings {settings} {store} onstorechange={storeChanged} onopenlab={openLab} onclose={() => (settingsOpen = false)} />
+      <Settings {settings} {store} version={storeVersion} activeId={activePenId} onquickedit={quickEdit} onstorechange={storeChanged} onopenlab={openLab} onclose={() => (settingsOpen = false)} />
     </div>
   {/if}
 </div>
