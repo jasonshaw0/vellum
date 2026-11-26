@@ -5,12 +5,15 @@ import { parsePresets } from "../pens/parse";
 import type { PenPreset } from "../pens/types";
 import type { Page, Stroke } from "./types";
 
+/** The page file format this app writes; older ones are read, newer ones are left alone. */
+export const PAGE_VERSION = 2;
+
 const round = (v: number) => Math.round(v * 1000) / 1000;
 
 export function serializePage(p: Page): string {
   return JSON.stringify({
-    version: 1,
-    date: p.date,
+    version: PAGE_VERSION,
+    id: p.id,
     strokes: p.strokes.map((s) => ({
       id: s.id,
       seed: s.seed,
@@ -41,14 +44,23 @@ function parseStroke(v: unknown): Stroke | null {
   return { id: o.id, raw, pen: restored, seed: typeof o.seed === "number" && Number.isFinite(o.seed) ? o.seed : 1 };
 }
 
-export function parsePage(json: string, date: string): Page {
+export type PageRead = { kind: "ok"; page: Page } | { kind: "newer"; page: Page } | { kind: "unreadable" };
+
+/**
+ * Reads a page file. Unparseable files are "unreadable" (never quietly empty, so they are
+ * not saved over); files from a newer app are "newer", parsed as far as possible.
+ */
+export function readPage(json: string, id: string): PageRead {
   let data: unknown;
   try {
     data = JSON.parse(json);
   } catch {
-    return { date, strokes: [] };
+    return { kind: "unreadable" };
   }
-  const strokes = (data as { strokes?: unknown })?.strokes;
-  if (!Array.isArray(strokes)) return { date, strokes: [] };
-  return { date, strokes: strokes.map(parseStroke).filter((s): s is Stroke => s !== null) };
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return { kind: "unreadable" };
+  const o = data as { strokes?: unknown; version?: unknown };
+  if (!Array.isArray(o.strokes)) return { kind: "unreadable" };
+  const page: Page = { id, strokes: o.strokes.map(parseStroke).filter((s): s is Stroke => s !== null) };
+  const version = typeof o.version === "number" ? o.version : 1;
+  return version > PAGE_VERSION ? { kind: "newer", page } : { kind: "ok", page };
 }

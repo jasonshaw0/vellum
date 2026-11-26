@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { localDateKey } from "./date";
 import { PageDoc } from "./pageDoc";
-import { parsePage, serializePage } from "./serialize";
+import { readPage, serializePage } from "./serialize";
 import type { Page, Stroke } from "./types";
 import { BUILTINS } from "../pens/builtins";
 import { line } from "../engine/testing/synth";
@@ -21,7 +21,7 @@ describe("localDateKey", () => {
 
 describe("PageDoc", () => {
   it("adds, undoes and redoes, bumping the version each time", () => {
-    const d = new PageDoc({ date: "2026-11-25", strokes: [] });
+    const d = new PageDoc({ id: "p", strokes: [] });
     const v0 = d.version;
     d.add(stroke("A"));
     const v1 = d.version;
@@ -37,7 +37,7 @@ describe("PageDoc", () => {
   });
 
   it("puts erased strokes back in their original order on undo", () => {
-    const d = new PageDoc({ date: "x", strokes: [] });
+    const d = new PageDoc({ id: "x", strokes: [] });
     for (const id of ["A", "B", "C", "D"]) d.add(stroke(id));
     d.remove(["B", "C"]);
     expect(ids(d)).toEqual(["A", "D"]);
@@ -46,7 +46,7 @@ describe("PageDoc", () => {
   });
 
   it("moves strokes and undo restores exact positions, without mutating raw arrays", () => {
-    const d = new PageDoc({ date: "x", strokes: [stroke("A"), stroke("B", 20)] });
+    const d = new PageDoc({ id: "x", strokes: [stroke("A"), stroke("B", 20)] });
     const before = structuredClone(d.strokes[0]!.raw);
     const rawRef = d.strokes[0]!.raw;
     d.move(["A"], 5, -2);
@@ -64,7 +64,7 @@ describe("PageDoc", () => {
   });
 
   it("clears redo when something new happens", () => {
-    const d = new PageDoc({ date: "x", strokes: [] });
+    const d = new PageDoc({ id: "x", strokes: [] });
     d.add(stroke("A"));
     d.undo();
     d.add(stroke("B"));
@@ -72,7 +72,7 @@ describe("PageDoc", () => {
   });
 
   it("ignores removing strokes that do not exist", () => {
-    const d = new PageDoc({ date: "x", strokes: [stroke("A")] });
+    const d = new PageDoc({ id: "x", strokes: [stroke("A")] });
     const v = d.version;
     d.remove(["missing"]);
     expect(d.version).toBe(v);
@@ -81,16 +81,33 @@ describe("PageDoc", () => {
 });
 
 describe("serialization", () => {
-  it("round-trips a page", () => {
-    const page: Page = { date: "2026-11-25", strokes: [stroke("A"), stroke("B", 30)] };
-    expect(parsePage(serializePage(page), "2026-11-25")).toEqual(page);
+  it("round-trips a page in format v2", () => {
+    const page: Page = { id: "p1", strokes: [stroke("A"), stroke("B", 30)] };
+    const json = serializePage(page);
+    expect(JSON.parse(json).version).toBe(2);
+    expect(readPage(json, "p1")).toEqual({ kind: "ok", page });
   });
 
-  it("never throws on junk and keeps good strokes", () => {
-    expect(parsePage("garbage", "d")).toEqual({ date: "d", strokes: [] });
-    const good = JSON.parse(serializePage({ date: "d", strokes: [stroke("A")] }));
+  it("calls junk unreadable and keeps good strokes", () => {
+    expect(readPage("garbage", "p")).toEqual({ kind: "unreadable" });
+    expect(readPage("[1,2]", "p")).toEqual({ kind: "unreadable" });
+    const good = JSON.parse(serializePage({ id: "p", strokes: [stroke("A")] }));
     good.strokes.push({ id: 5, raw: [1, 2, 3] }, { id: "C", raw: [1, 2, 3, 4], pen: { renderer: "laser" } });
-    const parsed = parsePage(JSON.stringify(good), "d");
-    expect(parsed.strokes.map((s) => s.id)).toEqual(["A"]);
+    const r = readPage(JSON.stringify(good), "p");
+    expect(r.kind === "ok" && r.page.strokes.map((s) => s.id)).toEqual(["A"]);
+  });
+
+  it("reads old day pages (v1) under the given id", () => {
+    const v1 = JSON.parse(serializePage({ id: "x", strokes: [stroke("A")] }));
+    delete v1.id;
+    v1.version = 1;
+    v1.date = "2026-11-25";
+    const r = readPage(JSON.stringify(v1), "day-2026-11-25");
+    expect(r.kind).toBe("ok");
+    expect(r.kind === "ok" && r.page.id).toBe("day-2026-11-25");
+  });
+
+  it("marks pages from a newer pcnotes", () => {
+    expect(readPage(JSON.stringify({ version: 3, strokes: [] }), "p").kind).toBe("newer");
   });
 });

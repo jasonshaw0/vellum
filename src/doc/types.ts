@@ -9,8 +9,8 @@ export interface Stroke {
   seed: number;
 }
 
-/** One page per day. `date` is the local date as YYYY-MM-DD. */
+/** A page of a course. `id` is also its file name. */
 export interface Page {
-  date: string;
+  id: string;
   strokes: Stroke[];
 }
