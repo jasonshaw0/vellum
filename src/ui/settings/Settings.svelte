@@ -16,7 +16,7 @@
     /** The selected pen (what "New pen" copies). */
     activeId: string;
     /** Colour/size edit of a tool, with the margin's copy-on-edit rule. */
-    onquickedit(id: string, change: { color?: string; size: number }): void;
+    onquickedit(id: string, change: { color?: string; size: number }): string;
     /** Called after any change to the pen store. */
     onstorechange(): void;
     /** Closes Settings and opens the Pen Lab, on the given pen if any. */

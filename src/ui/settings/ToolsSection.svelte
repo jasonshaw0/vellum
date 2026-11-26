@@ -13,7 +13,8 @@
     /** Bumps when pens change, so the list redraws. */
     version: number;
     activeId: string;
-    onquickedit(id: string, change: { color?: string; size: number }): void;
+    /** Returns the id actually edited (a built-in's first edit makes a copy). */
+    onquickedit(id: string, change: { color?: string; size: number }): string;
     onstorechange(): void;
     onopenlab(id?: string): void;
   }
@@ -76,6 +77,16 @@
   // ---------- quick edit ----------
   let editing: string | null = $state(null);
   let startColor = "";
+  let listEl: HTMLDivElement | undefined = $state();
+  let popTop = $state(0);
+  const editRow = $derived(rows.find((r) => r.id === editing));
+  // The popover sits under its row. It lives outside the rows so it survives the row being
+  // swapped for a copy mid-drag.
+  $effect(() => {
+    void rows;
+    const row = editing ? listEl?.querySelector<HTMLElement>(`[data-id="${CSS.escape(editing)}"]`) : null;
+    if (row) popTop = row.offsetTop + row.offsetHeight - 6;
+  });
   function openEdit(r: Row) {
     if (editing === r.id) return closeEdit();
     closeEdit();
@@ -110,7 +121,7 @@
   </div>
   <p class="set-hint intro">Pinned tools sit in the margin, in this order. The first nine are keys 1 to 9.</p>
 
-  <div class="list" role="list">
+  <div class="list" role="list" bind:this={listEl}>
     {#each rows as r, i (r.id)}
       {#if i === pinnedCount && pinnedCount > 0}
         <div class="divider">Not pinned</div>
@@ -118,6 +129,7 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="set-row tool-row"
+        data-id={r.id}
         class:dragging={r.pinned && dragFrom === i}
         class:over={r.pinned && dragOver === i && dragFrom !== null && dragFrom !== i}
         role="listitem"
@@ -181,21 +193,23 @@
           {/if}
           <Toggle value={r.pinned} label="Pin {r.name}" onchange={(v) => setPinned(r.id, v)} />
         </span>
-
-        {#if editing === r.id}
-          <div class="pop">
-            <QuickEdit
-              kind={r.isPen ? "pen" : "eraser"}
-              color={r.color}
-              size={r.size ?? 3}
-              recent={tools.recentColors}
-              onchange={(c) => onquickedit(r.id, c)}
-              onclose={closeEdit}
-            />
-          </div>
-        {/if}
       </div>
     {/each}
+    {#if editing && editRow}
+      <div class="pop" style:top="{popTop}px">
+        <QuickEdit
+          kind={editRow.isPen ? "pen" : "eraser"}
+          color={editRow.color}
+          size={editRow.size ?? 3}
+          recent={tools.recentColors}
+          onchange={(c) => {
+            // A built-in's first edit makes a copy; follow it so the same popover keeps working.
+            editing = onquickedit(editing!, c);
+          }}
+          onclose={closeEdit}
+        />
+      </div>
+    {/if}
   </div>
 </div>
 
@@ -325,10 +339,12 @@
     color: var(--muted);
     border-bottom: 1px solid var(--line);
   }
+  .list {
+    position: relative;
+  }
   .pop {
     position: absolute;
     right: 0;
-    top: calc(100% - 6px);
     z-index: 5;
   }
   button:focus-visible {

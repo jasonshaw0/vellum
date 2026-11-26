@@ -296,15 +296,15 @@
   }
 
   /** Quick colour/size edit of any tool; shared by the margin's popover and Settings. */
-  function quickEdit(id: ToolId, c: { color?: string; size: number }) {
+  function quickEdit(id: ToolId, c: { color?: string; size: number }): ToolId {
     if (id === ERASER) {
       settings.update((s) => {
         s.tools.eraserRadius = c.size;
       });
-      return;
+      return id;
     }
     let pen = store.get(id);
-    if (!pen) return;
+    if (!pen) return id;
     if (pen.builtin) {
       // Built-ins are read-only: the first edit makes "<Name> 2" in its slot and unpins the built-in.
       const copy = store.duplicate(pen.id, copyName(pen.name, store.list().map((p) => p.name)));
@@ -317,6 +317,7 @@
     }
     store.update({ ...pen, color: (c.color ?? pen.color).toLowerCase(), size: c.size });
     storeChanged();
+    return pen.id;
   }
 
   function quickChange(c: { color?: string; size: number }) {
