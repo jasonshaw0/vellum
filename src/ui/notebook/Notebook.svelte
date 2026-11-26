@@ -9,7 +9,7 @@
   import { createPresetStore } from "../../pens/store";
   import type { PenPreset } from "../../pens/types";
   import { StrokeCache, paintPrepared, prepareStroke, type PreparedStroke } from "../../render/prepared";
-  import { DEFAULT_BINDINGS, heldFromPointer, matches } from "../../keys/binding";
+  import { heldFromPointer, matches } from "../../keys/binding";
   import type { ActionId } from "../../keys/actions";
   import { mustPrevent, resolveKey } from "../../view/keys";
   import { gestureRouter } from "../../view/gesture";
@@ -19,16 +19,14 @@
   import PenLab from "../penLab/PenLab.svelte";
   import { createAutosaver } from "../autosave";
   import { load, save } from "../storage";
-  import { createSettingsStore } from "../settings/store.svelte";
-  import Hud from "./Hud.svelte";
+  import type { SettingsStore } from "../settings/store.svelte";
   import PageView from "./PageView.svelte";
-  import PenBar from "./PenBar.svelte";
+  import StatusCorner from "./StatusCorner.svelte";
   import type { Tool } from "./tool";
 
   type Mode = "zoom" | "whole";
   /** What a pen gesture does: the active tool, or panning the view while Alt is held. */
   type Gesture = Tool | "pan";
-  const TOOLBAR_H = 44;
   const KEYS = {
     pens: "pcnotes.pens",
     pen: "pcnotes.notebook.pen",
@@ -37,8 +35,10 @@
     box: (d: string) => `pcnotes.view.box.${d}`,
   };
 
+  let { settings }: { settings: SettingsStore } = $props();
+  const keys = $derived(settings.current.keys);
+
   // ---------- pens ----------
-  const settings = createSettingsStore();
   const store = createPresetStore(load(KEYS.pens));
   let storeVersion = $state(0);
   let activePenId = $state(store.get(load(KEYS.pen) ?? "")?.id ?? store.list()[0]!.id);
@@ -102,10 +102,7 @@
 
   /** The strip layout; it also sizes the box in whole mode, so the box keeps its shape. */
   const stripLayout = $derived(screenLayout({ x: 0, y: 0, w: vw, h: vh }, "zoom", writing.stripHeight));
-  // Whole mode still has the old toolbar across the top (until the tool margin replaces it).
-  const layout = $derived(
-    mode === "zoom" ? stripLayout : screenLayout({ x: 0, y: TOOLBAR_H, w: vw, h: Math.max(1, vh - TOOLBAR_H) }, "whole", writing.stripHeight),
-  );
+  const layout = $derived(mode === "zoom" ? stripLayout : screenLayout({ x: 0, y: 0, w: vw, h: vh }, "whole", writing.stripHeight));
   const env: BoxEnv = $derived({ aspect: stripLayout.strip!.w / stripLayout.strip!.h, spacing });
   let box: ZoomBox = $state.raw(loadBox());
 
@@ -197,7 +194,7 @@
   let eraserPath: Vec[] = [];
   let erasing: Set<string> = $state.raw(new Set());
   let drag: { start: Vec; dx: number; dy: number } | null = $state.raw(null);
-  const eraserRadius = $derived(Math.max(4, 0.5 * activePen.size));
+  const eraserRadius = $derived(settings.current.tools.eraserRadius);
   /** Alt held: the pen drags the page instead of using the tool. */
   let panHeld = $state(false);
   /** Where a pan started, in screen pixels, with the view it started from. */
@@ -316,7 +313,7 @@
     const el = surface;
     // Pointer events carry the Alt state too, so a missed keyup cannot leave panning stuck.
     const syncPan = (e: PointerEvent) => {
-      for (const b of DEFAULT_BINDINGS.pan) {
+      for (const b of keys.pan) {
         const held = heldFromPointer(b, e);
         if (held !== null) {
           panHeld = held;
@@ -464,7 +461,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    const a = resolveKey(DEFAULT_BINDINGS, keyInput(e));
+    const a = resolveKey(keys, keyInput(e));
     if (a === "pan") {
       // Held for panning; keep the browser from treating it as a menu key.
       panHeld = true;
@@ -491,7 +488,7 @@
     };
     window.addEventListener("resize", onResize);
     const onKeyUp = (e: KeyboardEvent) => {
-      if (!DEFAULT_BINDINGS.pan.some((b) => matches(b, keyInput(e)))) return;
+      if (!keys.pan.some((b) => matches(b, keyInput(e)))) return;
       panHeld = false;
       e.preventDefault();
     };
@@ -599,31 +596,10 @@
   {#if mode === "zoom"}
     <PageView paper={settings.current.paper} {prepared} version={docVersion} view={pageT} {live} {fade} selection={selectionBox} overlay={pageOverlay} />
     <PageView paper={settings.current.paper} {prepared} version={docVersion} view={stripT} {live} {fade} selection={selectionBox} overlay={stripOverlay} frame />
-    <Hud {date} pen={activePen} tool={panHeld || pan ? "pan" : tool} lines={box.lines} selected={liveSelection.length} unsaved={saveFailed} />
   {:else}
-    <header class="toolbar" style:height="{TOOLBAR_H}px">
-      <span class="date">{date}</span>
-      {#if saveFailed}<span class="unsaved">Not saved: storage is full</span>{/if}
-      <span class="spacer"></span>
-      <PenBar
-        {presets}
-        activeId={activePenId}
-        {tool}
-        canUndo={docVersion >= 0 && doc.canUndo()}
-        canRedo={docVersion >= 0 && doc.canRedo()}
-        onpen={(id) => {
-          selectPen(id);
-          setTool("pen");
-        }}
-        ontool={setTool}
-        onundo={() => run("undo")}
-        onredo={() => run("redo")}
-        onmode={() => run("toggleMode")}
-        onlab={() => run("penLab")}
-      />
-    </header>
     <PageView paper={settings.current.paper} {prepared} version={docVersion} view={pageT} {live} {fade} selection={selectionBox} overlay={wholeOverlay} />
   {/if}
+  <StatusCorner {date} unsaved={saveFailed} show={settings.current.appearance.showStatus} />
   <!-- One input surface over the window; strokes start only in the writing area. -->
   <div
     class="surface"
@@ -646,7 +622,7 @@
   .notebook {
     position: fixed;
     inset: 0;
-    background: #3a3d44;
+    background: var(--bg);
     overflow: hidden;
   }
   .surface {
@@ -666,30 +642,6 @@
   }
   .surface.whole.grabbing {
     cursor: grabbing;
-  }
-  .toolbar {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0 0.75rem;
-    background: var(--panel);
-    border-bottom: 1px solid var(--line);
-    z-index: 3;
-    box-sizing: border-box;
-  }
-  .date {
-    font-weight: 600;
-  }
-  .spacer {
-    flex: 1;
-  }
-  .unsaved {
-    color: #b3261e;
-    font-weight: 600;
   }
   .lab {
     position: fixed;
