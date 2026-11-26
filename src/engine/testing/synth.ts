@@ -1,6 +1,9 @@
 // Synthetic pen strokes for tests. Deterministic for a given seed.
 import { mulberry32 } from "../random";
 import type { RawSample, Vec } from "../types";
+import { distanceToSegment } from "../vec";
+
+export { distanceToSegment };
 
 const TABLET_DT = 1000 / 266;
 
@@ -62,13 +65,6 @@ export function hairpin(n: number): RawSample[] {
   return out;
 }
 
-export function distanceToSegment(pt: Vec, a: Vec, b: Vec): number {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const len2 = dx * dx + dy * dy;
-  const u = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / len2));
-  return Math.hypot(pt.x - (a.x + dx * u), pt.y - (a.y + dy * u));
-}
 
 /** Smallest distance from `pt` to the polyline `pts`. */
 export function distanceToPolyline(pt: Vec, pts: Vec[]): number {
