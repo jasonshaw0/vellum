@@ -33,7 +33,7 @@
     {/each}
   </div>
   <span class="sep"></span>
-  <button class:active={tool === "eraser"} onclick={() => ontool(tool === "eraser" ? "pen" : "eraser")} title="Eraser (E)">Eraser</button>
+  <button class:active={tool === "eraser"} onclick={() => ontool(tool === "eraser" ? "pen" : "eraser")} title="Eraser (X)">Eraser</button>
   <button class:active={tool === "lasso"} onclick={() => ontool(tool === "lasso" ? "pen" : "lasso")} title="Lasso (L)">Lasso</button>
   <span class="sep"></span>
   <button onclick={onundo} disabled={!canUndo} title="Undo (Ctrl+Z)">Undo</button>

@@ -20,7 +20,7 @@
   {#if tool !== "pen"}<span class="tool">{tool}</span>{/if}
   {#if selected > 0}<span>{selected} selected</span>{/if}
   <span class="muted">box ×{zoom.toFixed(2)}</span>
-  <span class="muted keys">M whole page · Space along · Enter next line · E eraser · L lasso · P pens</span>
+  <span class="muted keys">WASD move · Q/E zoom · Alt+pen pan · M whole page · Space along · Enter next line · X eraser · L lasso · P pens</span>
 </div>
 
 <style>

@@ -12,7 +12,7 @@
   import { StrokeCache, paintPrepared, prepareStroke, type PreparedStroke } from "../../render/prepared";
   import { actionFor, mustPrevent, type Action } from "../../view/keys";
   import { gestureRouter } from "../../view/gesture";
-  import { screenToPage, wholePageView, zoomLayout, type Rect, type ViewTransform } from "../../view/mapper";
+  import { pageToScreen, screenToPage, wholePageView, zoomLayout, type Rect, type ViewTransform } from "../../view/mapper";
   import { advance, afterStroke, createBox, moveBox, newLine, resizeBox, setZoom, type ZoomBox } from "../../view/zoomBox";
   import PenLab from "../penLab/PenLab.svelte";
   import { createAutosaver } from "../autosave";
@@ -23,6 +23,8 @@
   import type { Tool } from "./tool";
 
   type Mode = "zoom" | "whole";
+  /** What a pen gesture does: the active tool, or panning the view while Alt is held. */
+  type Gesture = Tool | "pan";
   const TOOLBAR_H = 44;
   const KEYS = {
     pens: "pcnotes.pens",
@@ -125,7 +127,10 @@
   let surface: HTMLDivElement | undefined = $state();
   let labOpen = $state(false);
   let live: PreparedStroke | null = $state.raw(null);
-  let hover: Vec | null = $state.raw(null);
+  /** Where the pen hovers, in screen pixels. Kept on screen so the marker stays under
+   *  the pen when the view moves (WASD, panning, advancing) without the pen moving. */
+  let hoverScreen = $state.raw<Vec | null>(null);
+  const hover: Vec | null = $derived(hoverScreen ? toPage(hoverScreen.x, hoverScreen.y) : null);
   let current: { raw: RawSample[]; pen: PenPreset; seed: number } | null = null;
 
   function toPage(cx: number, cy: number): Vec {
@@ -151,6 +156,10 @@
   let erasing: Set<string> = $state.raw(new Set());
   let drag: { start: Vec; dx: number; dy: number } | null = $state.raw(null);
   const eraserRadius = $derived(Math.max(4, 0.5 * activePen.size));
+  /** Alt held: the pen drags the page instead of using the tool. */
+  let altHeld = $state(false);
+  /** Where a pan started, in screen pixels, with the view it started from. */
+  let pan: { screen: Vec; scale: number; box: ZoomBox; scrollY: number } | null = $state.raw(null);
 
   // Drop ids that no longer exist (after undo, erase...).
   const liveSelection = $derived.by(() => {
@@ -186,8 +195,10 @@
     return p.x >= b.minX - pad && p.x <= b.maxX + pad && p.y >= b.minY - pad && p.y <= b.maxY + pad;
   }
 
-  function start(t: Tool, s: RawSample) {
-    if (t === "pen") {
+  function start(t: Gesture, s: RawSample) {
+    if (t === "pan") {
+      pan = { screen: pageToScreen(inputView, s), scale: inputView.scale, box, scrollY };
+    } else if (t === "pen") {
       current = { raw: [s], pen: structuredClone($state.snapshot(activePen)) as PenPreset, seed: doc.strokes.length + 1 };
       live = prepareStroke(current, false);
     } else if (t === "eraser") {
@@ -201,10 +212,19 @@
     }
   }
 
-  function moveTo(t: Tool, samples: RawSample[], predicted: RawSample[]) {
+  function moveTo(t: Gesture, samples: RawSample[], predicted: RawSample[]) {
     const last = samples[samples.length - 1];
     if (!last) return;
-    if (t === "pen") {
+    if (t === "pan") {
+      if (!pan) return;
+      // Samples are mapped through the view as it is now, so go back to screen pixels;
+      // the page follows the pen.
+      const p = pageToScreen(inputView, last);
+      const dx = (p.x - pan.screen.x) / pan.scale;
+      const dy = (p.y - pan.screen.y) / pan.scale;
+      if (mode === "zoom") box = moveBox(pan.box, -dx, -dy);
+      else scrollY = Math.max(0, pan.scrollY - dy);
+    } else if (t === "pen") {
       if (!current) return;
       current.raw.push(...samples);
       live = prepareStroke({ ...current, raw: predicted.length ? current.raw.concat(predicted) : current.raw }, false);
@@ -215,7 +235,6 @@
       eraserPath.push(...samples);
       const hits = eraserHits(prepared, segment, eraserRadius).filter((id) => !erasing.has(id));
       if (hits.length) erasing = new Set([...erasing, ...hits]);
-      hover = last;
     } else if (drag) {
       drag = { ...drag, dx: last.x - drag.start.x, dy: last.y - drag.start.y };
     } else if (lassoPath.length) {
@@ -223,7 +242,11 @@
     }
   }
 
-  function end(t: Tool) {
+  function end(t: Gesture) {
+    if (t === "pan") {
+      pan = null;
+      return;
+    }
     if (t === "pen") return commit();
     if (t === "eraser") {
       if (erasing.size) {
@@ -242,21 +265,27 @@
     }
   }
 
-  const router = gestureRouter<Tool>(() => tool, { start, move: moveTo, end });
+  const router = gestureRouter<Gesture>(() => (altHeld ? "pan" : tool), { start, move: moveTo, end });
 
   $effect(() => {
     if (!surface || labOpen) return;
     const el = surface;
+    // Pointer events carry the Alt state too, so a missed keyup cannot leave panning stuck.
+    const syncAlt = (e: PointerEvent) => (altHeld = e.altKey);
     const onHover = (e: PointerEvent) => {
-      if (e.pointerType !== "touch") hover = toPage(e.clientX, e.clientY);
+      syncAlt(e);
+      if (e.pointerType !== "touch") hoverScreen = { x: e.clientX, y: e.clientY };
     };
-    const onLeave = () => (hover = null);
+    const onLeave = () => (hoverScreen = null);
+    // Registered before the capture so Alt is known when the gesture starts.
+    el.addEventListener("pointerdown", syncAlt);
     el.addEventListener("pointermove", onHover);
     el.addEventListener("pointerleave", onLeave);
     const detach = attachPenCapture(el, toPage, router);
     return () => {
       // Mode switch or Pen Lab mid-stroke: finish the stroke instead of dropping it.
       router.abort();
+      el.removeEventListener("pointerdown", syncAlt);
       el.removeEventListener("pointermove", onHover);
       el.removeEventListener("pointerleave", onLeave);
       detach();
@@ -330,6 +359,12 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    if (e.key === "Alt") {
+      // Held for panning; keep the browser from treating it as a menu key.
+      altHeld = true;
+      e.preventDefault();
+      return;
+    }
     const a = actionFor({
       key: e.key,
       ctrlKey: e.ctrlKey,
@@ -359,13 +394,23 @@
       if (document.visibilityState === "hidden") flush();
     };
     window.addEventListener("resize", onResize);
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key !== "Alt") return;
+      altHeld = false;
+      e.preventDefault();
+    };
+    const onBlur = () => (altHeld = false);
     window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
     window.addEventListener("pagehide", flush);
     window.addEventListener("beforeunload", flush);
     document.addEventListener("visibilitychange", onHidden);
     return () => {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
       window.removeEventListener("pagehide", flush);
       window.removeEventListener("beforeunload", flush);
       document.removeEventListener("visibilitychange", onHidden);
@@ -456,7 +501,7 @@
   {#if mode === "zoom"}
     <PageView {prepared} version={docVersion} view={layout.overview} {live} {fade} selection={selectionBox} overlay={overviewOverlay} />
     <PageView {prepared} version={docVersion} view={layout.box} {live} {fade} selection={selectionBox} overlay={boxOverlay} frame />
-    <Hud {date} pen={activePen} {tool} zoom={box.zoom} selected={liveSelection.length} unsaved={saveFailed} />
+    <Hud {date} pen={activePen} tool={altHeld || pan ? "pan" : tool} zoom={box.zoom} selected={liveSelection.length} unsaved={saveFailed} />
     <div class="surface zoom" bind:this={surface}></div>
   {:else}
     <header class="toolbar" style:height="{TOOLBAR_H}px">
@@ -481,7 +526,7 @@
       />
     </header>
     <PageView {prepared} version={docVersion} view={wholeView} {live} {fade} selection={selectionBox} overlay={wholeOverlay} />
-    <div class="surface whole" style:top="{TOOLBAR_H}px" bind:this={surface}></div>
+    <div class="surface whole" class:panning={altHeld} class:grabbing={pan !== null} style:top="{TOOLBAR_H}px" bind:this={surface}></div>
   {/if}
 
   {#if labOpen}
@@ -511,6 +556,12 @@
   }
   .surface.whole {
     cursor: crosshair;
+  }
+  .surface.whole.panning {
+    cursor: grab;
+  }
+  .surface.whole.grabbing {
+    cursor: grabbing;
   }
   .toolbar {
     position: absolute;

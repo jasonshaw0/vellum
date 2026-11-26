@@ -12,7 +12,14 @@ describe("actionFor", () => {
     [k("Enter"), { kind: "newLine" }],
     [k("m"), { kind: "toggleMode" }],
     [k("M"), { kind: "toggleMode" }],
-    [k("e"), { kind: "toggleEraser" }],
+    [k("x"), { kind: "toggleEraser" }],
+    [k("q"), { kind: "zoom", delta: 0.25 }],
+    [k("e"), { kind: "zoom", delta: -0.25 }],
+    [k("w"), { kind: "move", dx: 0, dy: -1 }],
+    [k("a"), { kind: "move", dx: -0.3, dy: 0 }],
+    [k("s"), { kind: "move", dx: 0, dy: 1 }],
+    [k("d"), { kind: "move", dx: 0.3, dy: 0 }],
+    [k("W", { shiftKey: true }), { kind: "move", dx: 0, dy: -1 }],
     [k("l"), { kind: "toggleLasso" }],
     [k("1"), { kind: "pen", index: 0 }],
     [k("3"), { kind: "pen", index: 2 }],
@@ -46,6 +53,8 @@ describe("actionFor", () => {
     expect(actionFor(k("z"))).toBeNull();
     expect(actionFor(k("m", { altKey: true }))).toBeNull();
     expect(actionFor(k("m", { metaKey: true }))).toBeNull();
+    expect(actionFor(k("Alt", { altKey: true }))).toBeNull();
+    expect(actionFor(k("w", { altKey: true }))).toBeNull();
     expect(actionFor(k("0"))).toBeNull();
   });
 });

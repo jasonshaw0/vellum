@@ -59,23 +59,29 @@ export function actionFor(k: KeyInput): Action | null {
       return { kind: "newLine" };
     case "m":
       return { kind: "toggleMode" };
-    case "e":
+    case "x":
       return { kind: "toggleEraser" };
     case "l":
       return { kind: "toggleLasso" };
     case "p":
       return { kind: "penLab" };
+    case "q":
     case "+":
     case "=":
       return { kind: "zoom", delta: 0.25 };
+    case "e":
     case "-":
       return { kind: "zoom", delta: -0.25 };
+    case "a":
     case "ArrowLeft":
       return { kind: "move", dx: -0.3, dy: 0 };
+    case "d":
     case "ArrowRight":
       return { kind: "move", dx: 0.3, dy: 0 };
+    case "w":
     case "ArrowUp":
       return { kind: "move", dx: 0, dy: -1 };
+    case "s":
     case "ArrowDown":
       return { kind: "move", dx: 0, dy: 1 };
     case "Delete":
