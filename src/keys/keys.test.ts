@@ -12,6 +12,7 @@ describe("key bindings", () => {
     expect(resolveKey(DEFAULT_BINDINGS, k("x"))).toBe("eraser");
     expect(resolveKey(DEFAULT_BINDINGS, k("+", { shiftKey: true }))).toBe("zoomIn");
     expect(resolveKey(DEFAULT_BINDINGS, k(",", { ctrlKey: true }))).toBe("settings");
+    expect(resolveKey(DEFAULT_BINDINGS, k("o"))).toBe("library");
     expect(resolveKey(DEFAULT_BINDINGS, k("3"))).toBe("slot3");
     expect(resolveKey(DEFAULT_BINDINGS, k("Alt", { altKey: true }))).toBe("pan");
     expect(resolveKey(DEFAULT_BINDINGS, k("ArrowLeft"))).toBe("moveLeft");

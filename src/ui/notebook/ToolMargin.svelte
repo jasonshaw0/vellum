@@ -27,8 +27,9 @@
     onopenchange(open: boolean): void;
     onlab(): void;
     onsettings(): void;
+    onlibrary(): void;
   }
-  let { tools, currentId, open, tuckDelayMs, onpick, onreselect, onopenchange, onlab, onsettings }: Props = $props();
+  let { tools, currentId, open, tuckDelayMs, onpick, onreselect, onopenchange, onlab, onsettings, onlibrary }: Props = $props();
 
   // A tool lying tip-right is 168 px long, its barrel end drawn 8 px past the left of its
   // box (ToolIcon draws to y=176 in a 168 viewBox) and the selected one slides 12 px out.
@@ -147,6 +148,13 @@
   </div>
 
   <div class="corner">
+    <button class="small" title="Library" aria-label="Library" onpointerdown={noFocus} onclick={onlibrary}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="3.5" y="4" width="4" height="16" rx="1" fill="currentColor" opacity="0.55" />
+        <rect x="9" y="4" width="4" height="16" rx="1" fill="currentColor" />
+        <path d="M14.6 5.6l3.6-1 3.4 14.6-3.6 1z" fill="currentColor" opacity="0.8" />
+      </svg>
+    </button>
     <button class="small" title="Pen Lab" aria-label="Pen Lab" onpointerdown={noFocus} onclick={onlab}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M9 3h6M10 3v6.5L4.6 18.4A1.7 1.7 0 0 0 6.1 21h11.8a1.7 1.7 0 0 0 1.5-2.6L14 9.5V3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />

@@ -18,6 +18,7 @@ export type ActionId =
   | "slot9"
   | "penLab"
   | "settings"
+  | "library"
   | "zoomIn"
   | "zoomOut"
   | "moveLeft"
@@ -55,6 +56,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: "slot9", label: "Tool slot 9", group: "Tools" },
   { id: "penLab", label: "Pen Lab", group: "App" },
   { id: "settings", label: "Settings", group: "App" },
+  { id: "library", label: "Library", group: "App" },
   { id: "zoomIn", label: "Zoom in", group: "Box" },
   { id: "zoomOut", label: "Zoom out", group: "Box" },
   { id: "moveLeft", label: "Move left", group: "Box" },
