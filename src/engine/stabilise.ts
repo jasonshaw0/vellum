@@ -60,8 +60,11 @@ function oneEuro(raw: RawSample[], minCutoff: number, beta: number): RawSample[]
     const aD = smoothingFactor(D_CUTOFF, dt);
     dx += aD * ((s.x - x) / dt - dx);
     dy += aD * ((s.y - y) / dt - dy);
-    x += smoothingFactor(minCutoff + beta * Math.abs(dx), dt) * (s.x - x);
-    y += smoothingFactor(minCutoff + beta * Math.abs(dy), dt) * (s.y - y);
+    // One cutoff from the 2D speed for both axes. Per-axis cutoffs distort curves:
+    // at the top of a wave y slows to zero, lags behind, then snaps back.
+    const a = smoothingFactor(minCutoff + beta * Math.hypot(dx, dy), dt);
+    x += a * (s.x - x);
+    y += a * (s.y - y);
     out.push({ x, y, p: s.p, t: s.t });
   }
   return out;

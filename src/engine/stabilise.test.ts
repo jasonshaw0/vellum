@@ -61,3 +61,18 @@ describe("stabilise", () => {
     expect(d).toBeLessThan(10.1);
   });
 });
+
+describe("oneEuro", () => {
+  it("smooths both axes alike, so a circle stays round", () => {
+    const raw: RawSample[] = [];
+    for (let i = 0; i < 300; i++) {
+      const a = (i / 100) * Math.PI * 2;
+      raw.push({ x: 100 + 50 * Math.cos(a), y: 100 + 50 * Math.sin(a), p: 0.5, t: i * 4 });
+    }
+    const out = stabilise(raw, { method: { kind: "oneEuro", minCutoff: 1.2, beta: 0.02 }, catchUp: false }).slice(100);
+    const radii = out.map((s) => Math.hypot(s.x - 100, s.y - 100));
+    const mean = radii.reduce((a, b) => a + b, 0) / radii.length;
+    const spread = Math.max(...radii) - Math.min(...radii);
+    expect(spread / mean).toBeLessThan(0.02);
+  });
+});

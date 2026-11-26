@@ -9,7 +9,7 @@ import type { PenPreset, RendererKind } from "./types";
 const RENDERERS: RendererKind[] = ["outline", "nib", "stamp", "marker"];
 
 type MethodKind = StabiliserMethod["kind"];
-const DEFAULT_METHODS: Record<MethodKind, StabiliserMethod> = {
+export const DEFAULT_METHODS: Record<MethodKind, StabiliserMethod> = {
   none: { kind: "none" },
   oneEuro: { kind: "oneEuro", minCutoff: 1, beta: 0.02 },
   gaussian: { kind: "gaussian", sigma: 2 },
