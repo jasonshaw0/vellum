@@ -1,0 +1,28 @@
+import type { TaperConfig } from "../engine/geometry";
+import type { PressureConfig } from "../engine/pressure";
+import type { StabiliserConfig } from "../engine/stabilise";
+
+export type RendererKind = "outline" | "nib" | "stamp" | "marker";
+
+export interface PenPreset {
+  id: string;
+  name: string;
+  builtin: boolean;
+  renderer: RendererKind;
+  /** #rrggbb */
+  color: string;
+  /** Nominal stroke width in page units. */
+  size: number;
+  /** 0..1 */
+  opacity: number;
+  stabiliser: StabiliserConfig;
+  pressure: PressureConfig;
+  taper: TaperConfig;
+  /** strength 0..1; tidy-up applied when the pen lifts. */
+  cleanup: { strength: number };
+  /** Fountain nib: angle in degrees, ratio = thinnest/thickest 0.05..1. Used by 'nib'. */
+  nib: { angle: number; ratio: number };
+  /** Pencil: spacing × width between stamps, jitter 0..1, grain 0..1. Used by 'stamp'. */
+  stamp: { spacing: number; jitter: number; grain: number };
+  blend: "source-over" | "multiply";
+}

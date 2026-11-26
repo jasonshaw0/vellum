@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import { BUILTINS } from "./builtins";
+import { parsePresets } from "./parse";
+import { createPresetStore } from "./store";
+
+describe("built-in presets", () => {
+  it("has 7 unique, read-only pens", () => {
+    expect(BUILTINS).toHaveLength(7);
+    expect(new Set(BUILTINS.map((p) => p.id)).size).toBe(7);
+    for (const p of BUILTINS) expect(p.builtin).toBe(true);
+  });
+
+  it("are all valid presets that parsing leaves unchanged", () => {
+    // Parsing never trusts a "builtin:" id from storage, so restore id and flag before comparing.
+    const parsed = parsePresets(BUILTINS).map((p, i) => ({ ...p, id: BUILTINS[i]!.id, builtin: true }));
+    expect(parsed).toEqual(BUILTINS);
+  });
+});
+
+describe("parsePresets", () => {
+  it("fills missing fields from the matching built-in and clamps values", () => {
+    const [p] = parsePresets([{ renderer: "outline", size: 999 }]);
+    const ballpoint = BUILTINS.find((b) => b.name === "Ballpoint")!;
+    expect(p!.size).toBe(100);
+    expect(p!.stabiliser).toEqual(ballpoint.stabiliser);
+    expect(p!.builtin).toBe(false);
+  });
+
+  it("never throws on junk", () => {
+    for (const junk of [null, 5, "x", {}, [1, null, "a"], [{ renderer: "laser" }]]) expect(parsePresets(junk)).toEqual([]);
+  });
+});
+
+describe("createPresetStore", () => {
+  it("falls back to only the built-ins when saved data is corrupt", () => {
+    for (const saved of ["not json", '{"x":1}', '[{"renderer":"laser"}]', null]) {
+      expect(createPresetStore(saved).list()).toEqual(BUILTINS);
+    }
+  });
+
+  it("round-trips a custom pen through serialize", () => {
+    const store = createPresetStore(null);
+    const mine = store.duplicate(BUILTINS[0]!.id, "Mine");
+    store.rename(mine.id, "My pen");
+    store.update({ ...store.get(mine.id)!, size: 5 });
+    const reloaded = createPresetStore(store.serialize());
+    expect(reloaded.get(mine.id)).toEqual({ ...mine, name: "My pen", size: 5 });
+    expect(reloaded.list()).toHaveLength(8);
+  });
+
+  it("refuses to change or delete built-ins", () => {
+    const store = createPresetStore(null);
+    const b = BUILTINS[0]!;
+    expect(() => store.update({ ...b, size: 9 })).toThrow();
+    expect(() => store.rename(b.id, "x")).toThrow();
+    expect(() => store.remove(b.id)).toThrow();
+  });
+
+  it("removes custom pens", () => {
+    const store = createPresetStore(null);
+    const mine = store.duplicate(BUILTINS[1]!.id, "Temp");
+    store.remove(mine.id);
+    expect(store.get(mine.id)).toBeUndefined();
+  });
+});
+
+describe("parsePresets with hostile stabiliser kinds", () => {
+  for (const kind of ["toString", "constructor", "__proto__", "hasOwnProperty"]) {
+    it(`falls back to the built-in method for kind "${kind}"`, () => {
+      const [p] = parsePresets([{ renderer: "outline", stabiliser: { method: { kind } } }]);
+      expect(p!.stabiliser.method).toEqual(BUILTINS[0]!.stabiliser.method);
+    });
+  }
+
+  it("clamps spring drag above zero so the ink settles", () => {
+    const [p] = parsePresets([{ renderer: "outline", stabiliser: { method: { kind: "spring", mass: 6, drag: 0 } } }]);
+    expect(p!.stabiliser.method).toEqual({ kind: "spring", mass: 6, drag: 0.05 });
+  });
+});
