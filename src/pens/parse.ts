@@ -4,6 +4,7 @@ import type { Curve } from "../engine/pressure";
 import { MIN_SPRING_DRAG, type StabiliserMethod } from "../engine/stabilise";
 import { clamp } from "../engine/vec";
 import { BUILTINS } from "./builtins";
+import { isPenLook } from "./look";
 import type { PenPreset, RendererKind } from "./types";
 
 const RENDERERS: RendererKind[] = ["outline", "nib", "stamp", "marker"];
@@ -89,6 +90,7 @@ function parseOne(v: unknown): PenPreset | null {
       grain: num(st.grain, t.stamp.grain, 0, 1),
     },
     blend: v.blend === "multiply" || v.blend === "source-over" ? v.blend : t.blend,
+    ...(isPenLook(v.look) ? { look: v.look } : {}),
   };
 }
 
