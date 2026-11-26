@@ -127,3 +127,11 @@ Steps 2–5 each get a detailed task plan when reached (via the `writing-plans` 
 - `npm test` — engine unit tests: each stabiliser, pressure curve, resampling, outline generation, save/load round-trip, and recorded-stroke fixtures.
 - `npm run tauri dev` — app starts; I check rendering by replaying recorded strokes and taking screenshots.
 - **With the tablet (you):** pressure changes line width; no visible lag at fast writing; each pen type looks distinct; changing a slider in Pen Lab changes the replayed stroke; kill the app mid-note and confirm the page reopens intact; tablet buttons trigger their shortcuts.
+
+## Decisions after step 2 (2026-11-25)
+
+- **Writing mode:** zoom box is the default; a key (`M`) toggles to whole page and back. The choice is remembered.
+- **Tablet buttons** send a single key press (no separate key-down/up), so every button action is a toggle, never "hold".
+- **Display:** 2560×1600 (16:10). The pad (1.625:1) maps to the full screen with almost no distortion, so the zoom box always has the window's shape.
+- **Pages:** one page per day. Opening the app shows today's page; the page file is created on the first stroke. Older days are read and written the same way.
+- **Suggested button mapping** (set in the Gaomon driver): K1 `Ctrl+Z` undo · K2 `Space` advance box / scroll · K3 `Enter` next line · K4 `M` toggle mode · pen lower `E` eraser toggle · pen upper `L` lasso toggle. Keyboard extras: `Ctrl+Y` redo, `1`–`9` pens, `P` Pen Lab, `+`/`-` box zoom, arrows move the box, `Delete` removes a selection, `Esc` cancels.
