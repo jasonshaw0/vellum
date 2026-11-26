@@ -36,6 +36,21 @@ describe("PageDoc", () => {
     expect(d.version).toBeGreaterThan(v2);
   });
 
+  it("restyles strokes with another pen, keeping raw samples and order; undo restores the old pen", () => {
+    const d = new PageDoc({ id: "p", strokes: [stroke("A"), stroke("B", 20), stroke("C", 40)] });
+    const raw = d.strokes[1]!.raw;
+    const fountain = structuredClone(BUILTINS.find((b) => b.renderer === "nib")!);
+    d.restyle(["B"], fountain);
+    expect(ids(d)).toEqual(["A", "B", "C"]);
+    expect(d.strokes[1]!.pen.renderer).toBe("nib");
+    expect(d.strokes[1]!.raw).toBe(raw);
+    expect(d.strokes[0]!.pen.renderer).toBe(BUILTINS[0]!.renderer);
+    d.undo();
+    expect(d.strokes[1]!.pen).toEqual(BUILTINS[0]);
+    d.redo();
+    expect(d.strokes[1]!.pen.renderer).toBe("nib");
+  });
+
   it("puts erased strokes back in their original order on undo", () => {
     const d = new PageDoc({ id: "x", strokes: [] });
     for (const id of ["A", "B", "C", "D"]) d.add(stroke(id));
@@ -86,6 +101,15 @@ describe("serialization", () => {
     const json = serializePage(page);
     expect(JSON.parse(json).version).toBe(2);
     expect(readPage(json, "p1")).toEqual({ kind: "ok", page });
+  });
+
+  it("gives the same text on a repeat save, and reflects a changed stroke", () => {
+    const d = new PageDoc({ id: "p", strokes: [stroke("A"), stroke("B", 20)] });
+    const first = serializePage(d.toPage());
+    expect(serializePage(d.toPage())).toBe(first);
+    d.move(["B"], 0, 10);
+    const moved = readPage(serializePage(d.toPage()), "p");
+    expect(moved.kind === "ok" && moved.page.strokes[1]!.raw[0]!.y).toBe(30);
   });
 
   it("calls junk unreadable and keeps good strokes", () => {

@@ -26,6 +26,7 @@ export type ActionId =
   | "moveUp"
   | "moveDown"
   | "deleteSelection"
+  | "applyPen"
   | "pan";
 
 export interface ActionInfo {
@@ -45,6 +46,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: "showTools", label: "Show tools", group: "Tools" },
   { id: "eraser", label: "Eraser", group: "Tools" },
   { id: "lasso", label: "Lasso", group: "Tools" },
+  { id: "applyPen", label: "Apply pen to selection", group: "Tools" },
   { id: "slot1", label: "Tool slot 1", group: "Tools" },
   { id: "slot2", label: "Tool slot 2", group: "Tools" },
   { id: "slot3", label: "Tool slot 3", group: "Tools" },
