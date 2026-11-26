@@ -121,6 +121,11 @@
     };
   }
 
+  function moveTo(pageId: string, courseId: string) {
+    menu = null;
+    onaction({ kind: "movePageTo", id: pageId, courseId });
+  }
+
   // ---------- drag to reorder (pointer events, so the pen works) ----------
   function dragStart(kind: "course" | "page", id: string, index: number, e: PointerEvent) {
     if (e.button !== 0) return;
@@ -256,7 +261,7 @@
         {#if menu.moving}
           <div class="menu-head">Move to</div>
           {#each courses.filter((c) => c.id !== selected?.id && !c.readonly) as c (c.id)}
-            <button type="button" role="menuitem" onclick={() => ((menu = null), onaction({ kind: "movePageTo", id: menuPage.id, courseId: c.id }))}>{c.name}</button>
+            <button type="button" role="menuitem" onclick={() => moveTo(menuPage.id, c.id)}>{c.name}</button>
           {:else}
             <div class="menu-head">No other course</div>
           {/each}
