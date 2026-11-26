@@ -1,0 +1,76 @@
+// Keyboard (and tablet-button) shortcuts -> notebook actions. Every action is a
+// single press: the tablet buttons do not send separate key-down/up events.
+export type Action =
+  | { kind: "undo" }
+  | { kind: "redo" }
+  | { kind: "advance" }
+  | { kind: "newLine" }
+  | { kind: "toggleMode" }
+  | { kind: "toggleEraser" }
+  | { kind: "toggleLasso" }
+  | { kind: "pen"; index: number }
+  | { kind: "penLab" }
+  | { kind: "zoom"; delta: number }
+  /** dx in box widths, dy in lines. */
+  | { kind: "move"; dx: number; dy: number }
+  | { kind: "deleteSelection" }
+  | { kind: "escape" };
+
+export interface KeyInput {
+  key: string;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+  metaKey: boolean;
+  /** tagName of the event target, to ignore typing in fields. */
+  targetTag?: string;
+}
+
+const TEXT_TAGS = new Set(["INPUT", "SELECT", "TEXTAREA"]);
+
+export function actionFor(k: KeyInput): Action | null {
+  if (k.targetTag && TEXT_TAGS.has(k.targetTag.toUpperCase())) return null;
+  if (k.altKey || k.metaKey) return null;
+  const key = k.key.length === 1 ? k.key.toLowerCase() : k.key;
+
+  if (k.ctrlKey) {
+    if (key === "z") return k.shiftKey ? { kind: "redo" } : { kind: "undo" };
+    if (key === "y") return { kind: "redo" };
+    return null;
+  }
+
+  switch (key) {
+    case " ":
+      return { kind: "advance" };
+    case "Enter":
+      return { kind: "newLine" };
+    case "m":
+      return { kind: "toggleMode" };
+    case "e":
+      return { kind: "toggleEraser" };
+    case "l":
+      return { kind: "toggleLasso" };
+    case "p":
+      return { kind: "penLab" };
+    case "+":
+    case "=":
+      return { kind: "zoom", delta: 0.25 };
+    case "-":
+      return { kind: "zoom", delta: -0.25 };
+    case "ArrowLeft":
+      return { kind: "move", dx: -0.3, dy: 0 };
+    case "ArrowRight":
+      return { kind: "move", dx: 0.3, dy: 0 };
+    case "ArrowUp":
+      return { kind: "move", dx: 0, dy: -1 };
+    case "ArrowDown":
+      return { kind: "move", dx: 0, dy: 1 };
+    case "Delete":
+    case "Backspace":
+      return { kind: "deleteSelection" };
+    case "Escape":
+      return { kind: "escape" };
+  }
+  if (/^[1-9]$/.test(key)) return { kind: "pen", index: Number(key) - 1 };
+  return null;
+}
