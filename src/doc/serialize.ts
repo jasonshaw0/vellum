@@ -10,17 +10,23 @@ export const PAGE_VERSION = 2;
 
 const round = (v: number) => Math.round(v * 1000) / 1000;
 
+/**
+ * Each stroke's JSON, made once. Strokes are never mutated (a change makes a new Stroke
+ * object), so an autosave of a long page only encodes the strokes that changed.
+ */
+const strokeJson = new WeakMap<Stroke, string>();
+
+function strokeText(s: Stroke): string {
+  let t = strokeJson.get(s);
+  if (t === undefined) {
+    t = JSON.stringify({ id: s.id, seed: s.seed, pen: s.pen, raw: s.raw.flatMap((q) => [round(q.x), round(q.y), round(q.p), round(q.t)]) });
+    strokeJson.set(s, t);
+  }
+  return t;
+}
+
 export function serializePage(p: Page): string {
-  return JSON.stringify({
-    version: PAGE_VERSION,
-    id: p.id,
-    strokes: p.strokes.map((s) => ({
-      id: s.id,
-      seed: s.seed,
-      pen: s.pen,
-      raw: s.raw.flatMap((q) => [round(q.x), round(q.y), round(q.p), round(q.t)]),
-    })),
-  });
+  return `{"version":${PAGE_VERSION},"id":${JSON.stringify(p.id)},"strokes":[${p.strokes.map(strokeText).join(",")}]}`;
 }
 
 function parseStroke(v: unknown): Stroke | null {

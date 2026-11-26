@@ -103,6 +103,15 @@ describe("serialization", () => {
     expect(readPage(json, "p1")).toEqual({ kind: "ok", page });
   });
 
+  it("gives the same text on a repeat save, and reflects a changed stroke", () => {
+    const d = new PageDoc({ id: "p", strokes: [stroke("A"), stroke("B", 20)] });
+    const first = serializePage(d.toPage());
+    expect(serializePage(d.toPage())).toBe(first);
+    d.move(["B"], 0, 10);
+    const moved = readPage(serializePage(d.toPage()), "p");
+    expect(moved.kind === "ok" && moved.page.strokes[1]!.raw[0]!.y).toBe(30);
+  });
+
   it("calls junk unreadable and keeps good strokes", () => {
     expect(readPage("garbage", "p")).toEqual({ kind: "unreadable" });
     expect(readPage("[1,2]", "p")).toEqual({ kind: "unreadable" });
