@@ -1,0 +1,223 @@
+<!doctype html>
+<!-- THROWAWAY PROTOTYPE: compares "whole page" and "zoom box" writing. Delete after deciding. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>pcnotes writing-feel prototype</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #3a3d44; font: 13px system-ui, sans-serif; }
+  canvas { display: block; touch-action: none; }
+  #hud { position: fixed; left: 8px; top: 8px; background: #000b; color: #fff; padding: 6px 10px;
+         border-radius: 6px; white-space: pre; pointer-events: none; line-height: 1.5; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"></div>
+<script>
+const PAGE_W = 1600;   // page width in page units; the page is endless downwards
+const LINE = 64;       // ruled line spacing in page units
+const BASE = 3;        // pen width in page units at medium pressure
+const TOP_SHARE = 0.4; // zoom mode: share of the window used by the page overview
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d', { desynchronized: true });
+const hud = document.getElementById('hud');
+
+let W = 1, H = 1;
+let mode = 'whole';            // 'whole' | 'zoom'
+let scrollY = 0;               // whole mode: page y at the top of the window
+let zoom = 2.5;                // zoom mode: the box is PAGE_W / zoom wide
+const box = { x: 0, y: LINE }; // zoom mode: top-left of the box on the page
+const strokes = [];
+let cur = null;
+const pen = { x: 0, y: 0 };    // last pen position in page units
+const stats = { type: '-', p: 0, maxP: 0, times: [] };
+let dirty = true;
+
+function boxSize() { const w = PAGE_W / zoom; return { w, h: w * H / W }; }
+
+// Screen point -> page point. In zoom mode the WHOLE window (so the whole pad) maps to the box.
+function toPage(e) {
+  if (mode === 'whole') { const s = W / PAGE_W; return { x: e.clientX / s, y: e.clientY / s + scrollY }; }
+  const b = boxSize();
+  return { x: box.x + e.clientX / W * b.w, y: box.y + e.clientY / H * b.h };
+}
+
+function sample(e) {
+  const pt = toPage(e);
+  pt.p = e.pointerType === 'mouse' ? 0.5 : e.pressure;
+  return pt;
+}
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  dirty = true;
+}
+
+function advance() {
+  const b = boxSize(), maxX = PAGE_W - b.w;
+  if (box.x >= maxX - 1) newline(); else box.x = Math.min(box.x + 0.6 * b.w, maxX);
+  dirty = true;
+}
+function newline() { box.x = 0; box.y += LINE; dirty = true; }
+
+canvas.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  canvas.setPointerCapture(e.pointerId);
+  cur = { pts: [sample(e)] };
+  dirty = true;
+});
+canvas.addEventListener('pointermove', e => {
+  const list = (e.getCoalescedEvents && e.getCoalescedEvents()) || [];
+  const events = list.length ? list : [e];
+  const now = performance.now();
+  for (const ev of events) {
+    stats.times.push(now);
+    const pt = sample(ev);
+    pen.x = pt.x; pen.y = pt.y;
+    if (cur) cur.pts.push(pt);
+  }
+  stats.type = e.pointerType;
+  stats.p = e.pointerType === 'mouse' ? 0 : e.pressure;
+  stats.maxP = Math.max(stats.maxP, stats.p);
+  dirty = true;
+});
+function endStroke() {
+  if (!cur) return;
+  strokes.push(cur);
+  const last = cur.pts[cur.pts.length - 1];
+  cur = null;
+  if (mode === 'zoom' && last.x > box.x + 0.75 * boxSize().w) advance();
+  dirty = true;
+}
+canvas.addEventListener('pointerup', endStroke);
+canvas.addEventListener('pointercancel', endStroke);
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+window.addEventListener('wheel', e => {
+  if (mode === 'whole') scrollY = Math.max(0, scrollY + e.deltaY);
+  else box.y = Math.max(0, box.y + Math.sign(e.deltaY) * LINE);
+  dirty = true;
+});
+
+window.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  const b = boxSize();
+  if (k === 'm') { mode = mode === 'whole' ? 'zoom' : 'whole'; if (mode === 'whole') scrollY = Math.max(0, box.y - LINE * 3); }
+  else if (k === 'z') strokes.pop();
+  else if (k === 'c') strokes.length = 0;
+  else if (k === 'f') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+  else if (k === '+' || k === '=') zoom = Math.min(6, zoom + 0.25);
+  else if (k === '-') zoom = Math.max(1.25, zoom - 0.25);
+  else if (mode === 'whole' && k === 'arrowdown') scrollY += LINE * 2;
+  else if (mode === 'whole' && k === 'arrowup') scrollY = Math.max(0, scrollY - LINE * 2);
+  else if (mode === 'zoom' && k === 'arrowdown') box.y += LINE;
+  else if (mode === 'zoom' && k === 'arrowup') box.y = Math.max(0, box.y - LINE);
+  else if (mode === 'zoom' && k === 'arrowright') box.x = Math.min(PAGE_W - b.w, box.x + b.w * 0.3);
+  else if (mode === 'zoom' && k === 'arrowleft') box.x = Math.max(0, box.x - b.w * 0.3);
+  else if (mode === 'zoom' && k === ' ') advance();
+  else if (mode === 'zoom' && k === 'enter') newline();
+  else return;
+  e.preventDefault();
+  box.x = Math.min(Math.max(0, box.x), PAGE_W - boxSize().w);
+  dirty = true;
+});
+
+function drawStroke(s) {
+  const p = s.pts;
+  ctx.strokeStyle = '#1b2a4a'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const width = q => BASE * (0.3 + 1.4 * q);
+  if (p.length === 1) {
+    ctx.lineWidth = width(p[0].p);
+    ctx.beginPath(); ctx.moveTo(p[0].x, p[0].y); ctx.lineTo(p[0].x + 0.01, p[0].y); ctx.stroke();
+    return;
+  }
+  let px = p[0].x, py = p[0].y;
+  for (let i = 1; i < p.length; i++) {
+    const a = p[i - 1], b = p[i];
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    ctx.lineWidth = width((a.p + b.p) / 2);
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.quadraticCurveTo(a.x, a.y, mx, my); ctx.stroke();
+    px = mx; py = my;
+  }
+  const last = p[p.length - 1];
+  ctx.lineWidth = width(last.p);
+  ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(last.x, last.y); ctx.stroke();
+}
+
+// Draw the page region starting at (ox, oy) into the screen rectangle (vx, vy, vw, vh).
+// Leaves the page transform active; the caller draws overlays and then calls ctx.restore().
+function beginScene(scale, ox, oy, vx, vy, vw, vh) {
+  ctx.save();
+  ctx.beginPath(); ctx.rect(vx, vy, vw, vh); ctx.clip();
+  ctx.translate(vx, vy); ctx.scale(scale, scale); ctx.translate(-ox, -oy);
+  const y0 = oy, y1 = oy + vh / scale;
+  ctx.fillStyle = '#fffdf7'; ctx.fillRect(0, y0, PAGE_W, y1 - y0);
+  ctx.strokeStyle = '#b9c7dd'; ctx.lineWidth = 1 / scale;
+  ctx.beginPath();
+  for (let y = Math.ceil(y0 / LINE) * LINE; y < y1; y += LINE) { ctx.moveTo(0, y); ctx.lineTo(PAGE_W, y); }
+  ctx.stroke();
+  for (const s of strokes) drawStroke(s);
+  if (cur) drawStroke(cur);
+}
+
+function draw() {
+  ctx.fillStyle = '#3a3d44'; ctx.fillRect(0, 0, W, H);
+  if (mode === 'whole') {
+    beginScene(W / PAGE_W, 0, scrollY, 0, 0, W, H);
+    ctx.restore();
+    canvas.style.cursor = 'crosshair';
+    return;
+  }
+  canvas.style.cursor = 'none';
+  const b = boxSize();
+
+  // Top: page overview, centred on the box.
+  const topH = H * TOP_SHARE, s = W / PAGE_W;
+  const oy = box.y + b.h / 2 - topH / s / 2;
+  beginScene(s, 0, oy, 0, 0, W, topH);
+  ctx.strokeStyle = '#d6453d'; ctx.lineWidth = 2 / s; ctx.strokeRect(box.x, box.y, b.w, b.h);
+  ctx.fillStyle = '#d6453d'; ctx.beginPath(); ctx.arc(pen.x, pen.y, 4 / s, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // Bottom: the box, magnified, in the same shape as the window (so the pad is not distorted).
+  const botH = H - topH - 16, botW = botH * W / H;
+  const vx = (W - botW) / 2, vy = topH + 8, zs = botW / b.w;
+  beginScene(zs, box.x, box.y, vx, vy, botW, botH);
+  ctx.fillStyle = 'rgba(214,69,61,0.07)'; ctx.fillRect(box.x + 0.75 * b.w, box.y, 0.25 * b.w, b.h);
+  const r = 10 / zs;
+  ctx.strokeStyle = '#d6453d'; ctx.lineWidth = 1.5 / zs;
+  ctx.beginPath(); ctx.moveTo(pen.x - r, pen.y); ctx.lineTo(pen.x + r, pen.y);
+  ctx.moveTo(pen.x, pen.y - r); ctx.lineTo(pen.x, pen.y + r); ctx.stroke();
+  ctx.restore();
+  ctx.strokeStyle = '#d6453d'; ctx.lineWidth = 2; ctx.strokeRect(vx, vy, botW, botH);
+}
+
+function frame() {
+  if (dirty) { dirty = false; draw(); }
+  requestAnimationFrame(frame);
+}
+
+setInterval(() => {
+  const now = performance.now();
+  stats.times = stats.times.filter(t => now - t < 1000);
+  const keys = mode === 'whole'
+    ? 'M zoom-box mode   Wheel/Up/Down scroll   Z undo   C clear   F fullscreen'
+    : 'M whole-page mode   Space advance   Enter next line   Arrows move box   +/- box size   Z undo   C clear   F fullscreen';
+  hud.textContent =
+    `Mode: ${mode === 'whole' ? 'WHOLE PAGE' : 'ZOOM BOX (x' + zoom + ')'}\n` +
+    `Input: ${stats.type}   pressure ${stats.p.toFixed(3)} (max ${stats.maxP.toFixed(3)})   ${stats.times.length} reports/s\n` +
+    keys;
+}, 250);
+
+window.addEventListener('resize', resize);
+resize();
+frame();
+</script>
+</body>
+</html>
