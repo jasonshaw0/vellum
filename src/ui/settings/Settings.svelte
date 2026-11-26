@@ -167,16 +167,21 @@
     overflow-y: auto;
     padding: 20px 28px 24px;
   }
+  /* Stays in the top-right corner while a long section scrolls. Sticky offsets count from
+     main's padding, so top: -6px puts it 14px from the panel's top; the negative margins
+     give the float no footprint, so nothing wraps around it. */
   .close {
-    position: absolute;
-    top: 14px;
-    right: 14px;
+    position: sticky;
+    top: -6px;
+    float: right;
+    z-index: 2;
+    margin: -6px -14px -26px -32px;
     width: 32px;
     height: 32px;
     padding: 6px;
     border: 0;
     border-radius: 8px;
-    background: none;
+    background: var(--bg);
     color: var(--muted);
   }
   .close:hover {

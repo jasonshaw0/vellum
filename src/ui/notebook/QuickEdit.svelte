@@ -30,7 +30,8 @@
 
   let root: HTMLDivElement | undefined = $state();
 
-  // Esc or a tap anywhere else closes it; taps on the tool margin are the margin's to handle.
+  // Esc or a tap anywhere else closes it; taps on the tool margin or on a button that
+  // opens it (data-popover-trigger) are theirs to handle, so a second click toggles it closed.
   $effect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -40,7 +41,7 @@
     };
     const onDown = (e: PointerEvent) => {
       const t = e.target as Element | null;
-      if (!t || root?.contains(t) || t.closest("[data-tool-margin]")) return;
+      if (!t || root?.contains(t) || t.closest("[data-tool-margin], [data-popover-trigger]")) return;
       onclose();
     };
     window.addEventListener("keydown", onKey, true);

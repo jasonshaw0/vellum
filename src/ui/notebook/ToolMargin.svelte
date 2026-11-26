@@ -38,9 +38,24 @@
   /** Clear space between the raised tool's tip and the page. */
   const GAP = 12;
 
+  /** A tool's row height at full size, and the gap between rows. */
+  const ROW = 44;
+  const ROW_GAP = 6;
+  /** Height kept for the padding (28 + 16), the Pen Lab/Settings buttons (36) and a gap above them. */
+  const CHROME = 28 + 16 + 36 + 12;
+  /** Below this the tools stop shrinking and the column scrolls instead. */
+  const MIN_SCALE = 0.5;
+
   let width = $state(0);
-  /** Shrink the tools to fit a narrow margin (the margin is at least 140 px). */
-  const scale = $derived(width ? Math.min(1, (width - GAP) / (TAIL + LENGTH + RAISE)) : 1);
+  let height = $state(0);
+  /** Shrink the tools to fit a narrow margin (the margin is at least 140 px), and so every
+   *  pinned tool fits above the corner buttons when the column is out. */
+  const scale = $derived.by(() => {
+    const byWidth = width ? (width - GAP) / (TAIL + LENGTH + RAISE) : 1;
+    const n = tools.length;
+    const byHeight = height && n ? Math.max(MIN_SCALE, (height - CHROME - (n - 1) * ROW_GAP) / (n * ROW)) : 1;
+    return Math.min(1, byWidth, byHeight);
+  });
   const shown = $derived(open ? tools : tools.filter((t) => t.id === currentId));
 
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -89,6 +104,12 @@
 
   // Keep focus where it was: a clicked button holding focus would take Space/Enter.
   const noFocus = (e: PointerEvent) => e.preventDefault();
+
+  // The wheel scrolls the column when it overflows, instead of also moving the box.
+  function wheel(e: WheelEvent) {
+    const el = e.currentTarget as HTMLElement;
+    if (el.scrollHeight > el.clientHeight) e.stopPropagation();
+  }
 </script>
 
 <!-- Above the input surface, so taps here never reach the page's tap-to-move or panning. -->
@@ -99,16 +120,17 @@
   aria-label="Tools"
   data-tool-margin
   bind:clientWidth={width}
+  bind:clientHeight={height}
   onpointerenter={enter}
   onpointerleave={leave}
   style:--s={scale}
 >
-  <div class="tools">
+  <div class="tools" onwheel={wheel}>
     {#each shown as t (t.id)}
       <button
         class="tool"
         class:current={t.id === currentId}
-        style:height="{44 * scale}px"
+        style:height="{ROW * scale}px"
         title={t.name}
         aria-label={t.name}
         aria-pressed={t.id === currentId}
@@ -156,10 +178,17 @@
     box-sizing: border-box;
     touch-action: none;
   }
+  /* Scrolls when too many tools are pinned to fit even shrunk; the corner buttons stay put. */
   .tools {
     display: flex;
     flex-direction: column;
     gap: 6px;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    /* Room for the last tool's shadow. */
+    padding-bottom: 6px;
   }
   .tool {
     position: relative;
@@ -189,6 +218,7 @@
     transform: translateX(6px) scale(var(--s));
   }
   .corner {
+    flex: none;
     display: flex;
     gap: 6px;
     padding-left: 12px;

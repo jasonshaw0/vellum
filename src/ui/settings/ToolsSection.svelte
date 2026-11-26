@@ -182,7 +182,7 @@
             <span class="mini-gap"></span><span class="mini-gap"></span>
           {/if}
           {#if r.look !== "lasso"}
-            <button type="button" class="text qe" aria-expanded={editing === r.id} onclick={() => openEdit(r)}>Colour &amp; size</button>
+            <button type="button" class="text qe" data-popover-trigger aria-expanded={editing === r.id} onclick={() => openEdit(r)}>Colour &amp; size</button>
           {:else}
             <span class="text-gap"></span>
           {/if}

@@ -30,13 +30,21 @@
     text-align: right;
     font-size: 0.75rem;
     color: var(--muted);
-    opacity: 0.8;
     pointer-events: none;
     z-index: 3;
   }
+  .date {
+    opacity: 0.8;
+  }
+  /* Never dimmed: a red pill, so a failed save cannot go unnoticed. */
   .unsaved {
-    color: #d93a30;
+    padding: 5px 10px;
+    border-radius: 12px;
+    background: #d93a30;
+    color: #fff;
+    font-size: 0.9rem;
     font-weight: 600;
-    opacity: 1;
+    line-height: 1.25;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
   }
 </style>
