@@ -5,6 +5,8 @@ export class MemoryStore implements NotesStore {
   readonly files = new Map<string, { text: string; mtime: number }>();
   /** Every write fails with "disk is full" while set. */
   failWrites = false;
+  /** Every move fails (like a file held open by another program) while set. */
+  failMoves = false;
   #clock = 1;
   #crashIn: number | null = null;
 
@@ -49,6 +51,7 @@ export class MemoryStore implements NotesStore {
   }
 
   async move(from: string, to: string): Promise<void> {
+    if (this.failMoves) throw new StoreError("denied", "denied: simulated sharing violation");
     const moving = [...this.files.keys()].filter((p) => p === from || p.startsWith(`${from}/`));
     if (!moving.length) throw new StoreError("missing", `missing: ${from}`);
     if ([...this.files.keys()].some((p) => p === to || p.startsWith(`${to}/`))) {

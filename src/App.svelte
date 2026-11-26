@@ -21,6 +21,8 @@
   const host = createFolderHost();
   const lastPageKey = (folder: string) => `pcnotes.lastPage.${folder}`;
   const FILE_SAVE_DELAY_MS = 300;
+  /** How long closing waits for saves before asking what to do. */
+  const CLOSE_WAIT_MS = 5000;
 
   type Screen = { kind: "loading" } | { kind: "welcome"; reason: string | null; offer: string | null } | { kind: "ready" };
   let screen: Screen = $state({ kind: "loading" });
@@ -253,15 +255,26 @@
     }
   }
 
-  /** After the open page was deleted: the most recent one left, or a fresh "My notes" page. */
+  /**
+   * After the open page was deleted: the most recent one left, or a fresh "My notes" page.
+   * The replacement opens before the old session goes; if it can't, the notebook stays
+   * blocked (see pageGone) so nothing is written into a page that no longer exists.
+   */
   async function reopenAfterDelete() {
     const lib = library!, s = store!;
-    page?.dispose();
     const entry = await lib.ensurePage();
-    page = await PageSession.open(lib, s, entry.id, (e) => (pageError = e));
+    const next = await PageSession.open(lib, s, entry.id, (e) => (pageError = e));
+    page?.dispose();
+    page = next;
     pageError = null;
     save(lastPageKey(folder), entry.id);
   }
+
+  /** The open page was deleted and no other page could be opened yet. */
+  const pageGone = $derived.by(() => {
+    void libVersion;
+    return page !== null && library !== null && !library.find(page.id);
+  });
 
   async function libraryAction(a: LibraryAction) {
     const lib = library!;
@@ -310,6 +323,7 @@
       if (openId && !lib.find(openId)) await reopenAfterDelete();
     } catch (e) {
       libraryError = e instanceof Error && !("code" in e) ? e.message : `That didn't work: ${errorReason(e)}.`;
+      if (openId && !lib.find(openId)) libraryError += " Open or create a page to continue.";
     }
     libVersion++;
   }
@@ -323,7 +337,7 @@
   function showCloseDialog(destroy: () => Promise<void>) {
     dialog = {
       title: "Not saved",
-      message: `Your latest changes could not be saved: ${saveError ?? "could not write"}. Closing now loses them.`,
+      message: `Your latest changes could not be saved: ${saveError ?? "saving is taking too long"}. Closing now loses them.`,
       buttons: [
         { label: "Close anyway", danger: true, onclick: () => void destroy() },
         {
@@ -331,7 +345,8 @@
           primary: true,
           onclick: async () => {
             dialog = null;
-            if (await flushAll()) await destroy();
+            const timeout = new Promise<boolean>((r) => setTimeout(() => r(false), CLOSE_WAIT_MS));
+            if (await Promise.race([flushAll(), timeout])) await destroy();
             else showCloseDialog(destroy);
           },
         },
@@ -355,7 +370,9 @@
         const win = getCurrentWindow();
         const off = await win.onCloseRequested(async (event) => {
           // The window closes only once everything is saved, or the user says so.
-          if (await flushAll()) return;
+          // A save that hangs (an unreachable network folder) shows the dialog after a while.
+          const timeout = new Promise<boolean>((r) => setTimeout(() => r(false), CLOSE_WAIT_MS));
+          if (await Promise.race([flushAll(), timeout])) return;
           event.preventDefault();
           showCloseDialog(() => win.destroy());
         });
@@ -390,7 +407,7 @@
       {page}
       {title}
       {saveError}
-      blocked={libraryOpen || dialog !== null}
+      blocked={libraryOpen || dialog !== null || pageGone}
       notesFolder={folder}
       onpenschange={() => pensSaver?.schedule()}
       onlibrary={() => {
@@ -408,7 +425,9 @@
       error={libraryError}
       onopen={openPage}
       onaction={libraryAction}
-      onclose={() => (libraryOpen = false)}
+      onclose={() => {
+        if (!pageGone) libraryOpen = false;
+      }}
     />
   {/if}
 {/if}

@@ -6,7 +6,7 @@ import { readPage, serializePage, type PageRead } from "../doc/serialize";
 import { createAutosaver, type Autosaver } from "../ui/autosave";
 import type { Library } from "./library";
 import { trashName } from "./paths";
-import { errorReason, type NotesStore } from "./store";
+import { errorReason, toStoreError, type NotesStore } from "./store";
 
 const SAVE_DELAY_MS = 500;
 
@@ -30,18 +30,27 @@ export class PageSession {
   }
 
   /**
-   * Reads the page file. An unreadable file is copied to trash/ first and the page opens
-   * empty, so the next save cannot destroy the only copy.
+   * Reads the page file. An unreadable file (bad JSON, or bytes that are not text) is moved
+   * to trash/ as it is and an empty page takes its place, so a save can never destroy it.
    */
   static async open(library: Library, store: NotesStore, pageId: string, onStatus: (error: string | null) => void): Promise<PageSession> {
     const path = library.pagePath(pageId);
     if (!path) throw new Error(`No page ${pageId}`);
-    const text = await store.read(path);
-    let read: PageRead | null = text === null ? null : readPage(text, pageId);
+    let read: PageRead | null;
+    try {
+      const text = await store.read(path);
+      read = text === null ? null : readPage(text, pageId);
+    } catch (e) {
+      if (toStoreError(e).code !== "unreadable") throw e;
+      read = { kind: "unreadable" };
+    }
     if (read?.kind === "unreadable") {
-      await store.write(trashName(`page-${pageId}.json`, "unreadable", new Date()), text!);
+      await library.exclusive(async () => {
+        await store.move(path, trashName(`page-${pageId}.json`, "unreadable", new Date()));
+        await store.write(path, serializePage({ id: pageId, strokes: [] }));
+      });
       const title = library.find(pageId)?.page.title ?? pageId;
-      library.notices.push(`Couldn't read the page "${title}"; a copy is in the trash folder and it opened empty.`);
+      library.notices.push(`Couldn't read the page "${title}"; it was moved to the trash folder and the page opened empty.`);
       read = null;
     }
     return new PageSession(library, store, pageId, read, onStatus);

@@ -615,6 +615,8 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    // Something covers the notebook: its keys (Enter, Space…) belong to that, not to writing.
+    if (blocked) return;
     const a = resolveKey(keys, keyInput(e));
     if (a === "pan") {
       // Held for panning; keep the browser from treating it as a menu key.

@@ -43,5 +43,6 @@ describe("errorReason", () => {
     expect(errorReason(new StoreError("full", "x"))).toBe("disk is full");
     expect(errorReason("missing: gone")).toBe("notes folder missing");
     expect(errorReason(new Error("boom"))).toBe("could not write");
+    expect(errorReason("unreadable: bad bytes")).toBe("a file can't be read");
   });
 });

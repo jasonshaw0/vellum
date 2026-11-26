@@ -113,4 +113,32 @@ describe("Library", () => {
     expect(s.files.get(courseFile(calc.id))!.text).toBe(text);
     await expect(lib.renameCourse(calc.id, "x")).rejects.toThrow();
   });
+
+  it("after a failed move, the model follows the files, so a save lands on the real file", async () => {
+    const { s, lib, calc, lin, p1 } = await sample();
+    s.failMoves = true;
+    await expect(lib.movePageTo(p1.id, lin.id)).rejects.toThrow();
+    expect(lib.pagePath(p1.id)).toBe(pageFile(calc.id, p1.id));
+    const again = await load(s);
+    expect(again.courses().filter((c) => c.pages.some((p) => p.id === p1.id)).map((c) => c.id)).toEqual([calc.id]);
+  });
+
+  it("splits a page id found in two courses, keeping both copies' ink", async () => {
+    const { s, calc, lin, p1 } = await sample();
+    const text = s.files.get(pageFile(calc.id, p1.id))!.text;
+    await s.write(pageFile(lin.id, p1.id), text); // e.g. a course folder copied by hand
+    const lib = await load(s);
+    const ids = lib.courses().flatMap((c) => c.pages.map((p) => p.id));
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(lib.courses().flatMap((c) => c.pages.map((p) => p.title))).toContain("Recovered page (copy)");
+    expect(lib.notices.length).toBeGreaterThan(0);
+  });
+
+  it("reads a course file that starts with a byte-order mark", async () => {
+    const { s, calc } = await sample();
+    const f = s.files.get(courseFile(calc.id))!;
+    s.files.set(courseFile(calc.id), { text: "﻿" + f.text, mtime: f.mtime });
+    const lib = await load(s);
+    expect(lib.courses().find((c) => c.id === calc.id)!.name).toBe("Calculus II");
+  });
 });

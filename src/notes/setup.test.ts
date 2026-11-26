@@ -48,13 +48,34 @@ describe("setupFolder", () => {
   });
 });
 
+describe("setupFolder never replaces files", () => {
+  it("keeps ink written on an imported page when setup runs again", async () => {
+    const ls = local({ "pcnotes.page.2026-11-25": dayPage("a") });
+    const s = new MemoryStore();
+    await setupFolder(s, ls);
+    const path = "courses/imported/pages/day-2026-11-25.json";
+    const newer = serializePage({ id: "day-2026-11-25", strokes: [stroke("a"), stroke("b")] });
+    await s.write(path, newer);
+    s.files.delete(ROOT); // the folder lost pcnotes.json, so it counts as new again
+    await setupFolder(s, ls);
+    expect(s.files.get(path)!.text).toBe(newer);
+  });
+});
+
 describe("readJsonFile", () => {
-  it("keeps an unreadable file in trash and returns null", async () => {
+  it("accepts pens.json, which is an array", async () => {
+    const s = new MemoryStore();
+    await s.write(PENS, "[]");
+    expect(await readJsonFile(s, PENS, [])).toBe("[]");
+  });
+
+  it("moves an unreadable file to trash and returns null", async () => {
     const s = new MemoryStore();
     await s.write(PENS, "{bad");
     const notices: string[] = [];
     expect(await readJsonFile(s, PENS, notices)).toBeNull();
     expect([...s.files.keys()].some((k) => k.startsWith("trash/") && k.endsWith("-unreadable-pens.json"))).toBe(true);
+    expect(s.files.has(PENS)).toBe(false);
     expect(notices).toHaveLength(1);
   });
 });

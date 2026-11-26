@@ -19,7 +19,8 @@ export interface NotesStore {
   move(from: string, to: string): Promise<void>;
 }
 
-export type StoreErrorCode = "missing" | "full" | "denied" | "notes" | "other";
+/** unreadable: the file exists but is not text (garbage bytes). */
+export type StoreErrorCode = "missing" | "full" | "denied" | "notes" | "unreadable" | "other";
 
 export class StoreError extends Error {
   constructor(
@@ -31,7 +32,7 @@ export class StoreError extends Error {
   }
 }
 
-const CODES: StoreErrorCode[] = ["missing", "full", "denied", "notes", "other"];
+const CODES: StoreErrorCode[] = ["missing", "full", "denied", "notes", "unreadable", "other"];
 
 /** Turns "<code>: message" from the Rust side into a StoreError. */
 export function toStoreError(e: unknown): StoreError {
@@ -41,7 +42,7 @@ export function toStoreError(e: unknown): StoreError {
   return new StoreError(CODES.includes(code) ? code : "other", s);
 }
 
-/** Why a save failed, in a few words for the "Not saved" pill. */
+/** Why a read or save failed, in a few words (the "Not saved" pill, error messages). */
 export function errorReason(e: unknown): string {
   switch (toStoreError(e).code) {
     case "missing":
@@ -50,7 +51,9 @@ export function errorReason(e: unknown): string {
     case "full":
       return "disk is full";
     case "denied":
-      return "no permission to write";
+      return "no permission";
+    case "unreadable":
+      return "a file can't be read";
     default:
       return "could not write";
   }

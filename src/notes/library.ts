@@ -8,7 +8,7 @@
 import { localDateKey } from "../doc/date";
 import { serializePage } from "../doc/serialize";
 import { COURSES, ROOT, courseDir, courseFile, newId, pageFile, pagesDir, trashName } from "./paths";
-import type { NotesStore } from "./store";
+import { toStoreError, type NotesStore } from "./store";
 
 export interface PageEntry {
   id: string;
@@ -39,18 +39,27 @@ export class NewerFormatError extends Error {
 }
 
 type Json = Record<string, unknown>;
-type ReadJson = { kind: "ok"; value: Json } | { kind: "missing" } | { kind: "unreadable"; text: string };
+type ReadJson = { kind: "ok"; value: Json } | { kind: "missing" } | { kind: "unreadable" };
 
-async function readJson(store: NotesStore, path: string): Promise<ReadJson> {
-  const text = await store.read(path);
+/** Unreadable: not JSON, not an object, or bytes that are not text (the store says "unreadable"). */
+export async function readJson(store: NotesStore, path: string): Promise<ReadJson> {
+  let text: string | null;
+  try {
+    text = await store.read(path);
+  } catch (e) {
+    if (toStoreError(e).code === "unreadable") return { kind: "unreadable" };
+    throw e;
+  }
   if (text === null) return { kind: "missing" };
+  // Some editors add a byte-order mark; it is not part of the JSON.
+  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
   try {
     const v: unknown = JSON.parse(text);
     if (typeof v === "object" && v !== null && !Array.isArray(v)) return { kind: "ok", value: v as Json };
   } catch {
     // fall through
   }
-  return { kind: "unreadable", text };
+  return { kind: "unreadable" };
 }
 
 const str = (v: unknown, fallback: string) => (typeof v === "string" && v.trim() ? v : fallback);
@@ -123,11 +132,11 @@ export class Library {
   // ---------- courses ----------
 
   createCourse(name: string): Promise<Course> {
-    return this.exclusive(() => this.#createCourse(name));
+    return this.#op(() => this.#createCourse(name));
   }
 
   renameCourse(id: string, name: string): Promise<void> {
-    return this.exclusive(async () => {
+    return this.#op(async () => {
       const c = this.#writable(id);
       c.name = name;
       await this.#writeCourse(c);
@@ -135,7 +144,7 @@ export class Library {
   }
 
   moveCourse(id: string, toIndex: number): Promise<void> {
-    return this.exclusive(async () => {
+    return this.#op(async () => {
       const from = this.#courses.findIndex((c) => c.id === id);
       if (from < 0) throw new Error(`No course ${id}`);
       const [c] = this.#courses.splice(from, 1);
@@ -145,7 +154,7 @@ export class Library {
   }
 
   deleteCourse(id: string): Promise<void> {
-    return this.exclusive(async () => {
+    return this.#op(async () => {
       const c = this.#writable(id);
       await this.store.move(courseDir(c.id), trashName(`course-${c.id}`, null, this.now()));
       this.#courses = this.#courses.filter((x) => x.id !== id);
@@ -156,11 +165,11 @@ export class Library {
   // ---------- pages ----------
 
   createPage(courseId: string, title: string): Promise<PageEntry> {
-    return this.exclusive(() => this.#createPage(courseId, title));
+    return this.#op(() => this.#createPage(courseId, title));
   }
 
   renamePage(pageId: string, title: string): Promise<void> {
-    return this.exclusive(async () => {
+    return this.#op(async () => {
       const { course, page } = this.#locate(pageId);
       page.title = title;
       await this.#writeCourse(course);
@@ -168,7 +177,7 @@ export class Library {
   }
 
   movePage(pageId: string, toIndex: number): Promise<void> {
-    return this.exclusive(async () => {
+    return this.#op(async () => {
       const { course, page } = this.#locate(pageId);
       course.pages = course.pages.filter((p) => p !== page);
       course.pages.splice(Math.max(0, Math.min(toIndex, course.pages.length)), 0, page);
@@ -183,7 +192,7 @@ export class Library {
    * survives either way.
    */
   movePageTo(pageId: string, courseId: string): Promise<void> {
-    return this.exclusive(async () => {
+    return this.#op(async () => {
       const { course: src, page } = this.#locate(pageId);
       const dest = this.#writable(courseId);
       if (dest === src) return;
@@ -197,7 +206,7 @@ export class Library {
 
   /** The file goes to trash/ first, then the course forgets it. */
   deletePage(pageId: string): Promise<void> {
-    return this.exclusive(async () => {
+    return this.#op(async () => {
       const { course } = this.#locate(pageId);
       await this.store.move(pageFile(course.id, pageId), trashName(`page-${pageId}.json`, null, this.now()));
       course.pages = course.pages.filter((p) => p.id !== pageId);
@@ -207,7 +216,7 @@ export class Library {
 
   /** The most recently edited page; when there is none, a course "My notes" with one empty page. */
   ensurePage(): Promise<PageEntry> {
-    return this.exclusive(async () => {
+    return this.#op(async () => {
       const recent = this.mostRecent();
       if (recent) return recent;
       const c = this.#courses.find((x) => x.name === "My notes" && !x.readonly) ?? (await this.#createCourse("My notes"));
@@ -216,6 +225,28 @@ export class Library {
   }
 
   // ---------- internals ----------
+
+  /**
+   * Runs a change under the lock. If any write fails, the model is reloaded (and healed)
+   * from disk, so it never claims a state the files don't have: a save after a failed
+   * move must go where the page's file really is.
+   */
+  #op<T>(fn: () => Promise<T>): Promise<T> {
+    return this.exclusive(async () => {
+      try {
+        return await fn();
+      } catch (e) {
+        const before = this.#courses;
+        this.#courses = [];
+        try {
+          await this.#load();
+        } catch {
+          this.#courses = before;
+        }
+        throw e;
+      }
+    });
+  }
 
   #writable(courseId: string): Course {
     const c = this.#courses.find((x) => x.id === courseId);
@@ -264,9 +295,10 @@ export class Library {
     await this.store.write(ROOT, JSON.stringify({ version: ROOT_VERSION, courses: this.#courses.map((c) => c.id) }, null, 1));
   }
 
-  async #keepUnreadable(name: string, text: string, what: string): Promise<void> {
-    await this.store.write(trashName(name, "unreadable", this.now()), text);
-    this.notices.push(`Couldn't read ${what}; a copy is in the trash folder.`);
+  /** Moves an unreadable file into trash/ as it is (exact bytes kept) before anything replaces it. */
+  async #setAside(path: string, name: string, what: string): Promise<void> {
+    await this.store.move(path, trashName(name, "unreadable", this.now()));
+    this.notices.push(`Couldn't read ${what}; it was moved to the trash folder.`);
   }
 
   async #load(): Promise<void> {
@@ -276,7 +308,7 @@ export class Library {
       if (version(root.value) > ROOT_VERSION) throw new NewerFormatError();
       if (Array.isArray(root.value.courses)) order = root.value.courses.filter((x): x is string => typeof x === "string");
     } else if (root.kind === "unreadable") {
-      await this.#keepUnreadable("pcnotes.json", root.text, "the course list");
+      await this.#setAside(ROOT, "pcnotes.json", "the course list");
     }
 
     const dirs = (await this.store.list(COURSES)).filter((e) => e.dir).map((e) => e.name);
@@ -290,7 +322,33 @@ export class Library {
       if (c) this.#courses.push(c);
       else rootChanged = true;
     }
+    await this.#splitDuplicates();
     if (rootChanged) await this.#writeRoot();
+  }
+
+  /**
+   * The same page id in two courses (a course folder copied in Explorer, or an older
+   * interrupted move): the most recently edited copy keeps the id, every other copy gets
+   * a new id and " (copy)" in its title. Both keep their ink; nothing is overwritten.
+   */
+  async #splitDuplicates(): Promise<void> {
+    const seen = new Map<string, Course[]>();
+    for (const c of this.#courses) for (const p of c.pages) seen.set(p.id, [...(seen.get(p.id) ?? []), c]);
+    for (const [pid, holders] of seen) {
+      if (holders.length < 2) continue;
+      const edited = (c: Course) => c.pages.find((p) => p.id === pid)!.edited;
+      const keep = holders.reduce((a, b) => (edited(b) > edited(a) ? b : a));
+      for (const c of holders) {
+        if (c === keep || c.readonly) continue;
+        const page = c.pages.find((p) => p.id === pid)!;
+        const fresh = newId();
+        await this.store.move(pageFile(c.id, pid), pageFile(c.id, fresh));
+        page.id = fresh;
+        page.title = `${page.title} (copy)`;
+        await this.#writeCourse(c);
+        this.notices.push(`Two courses held the same page; the older copy is now "${page.title}" in "${c.name}".`);
+      }
+    }
   }
 
   /** null when the folder holds nothing worth keeping (no course file and no pages). */
@@ -305,7 +363,7 @@ export class Library {
     let changed = read.kind !== "ok";
 
     if (read.kind === "missing" && files.size === 0) return null;
-    if (read.kind === "unreadable") await this.#keepUnreadable(`course-${id}.json`, read.text, `the course file of "${id}"`);
+    if (read.kind === "unreadable") await this.#setAside(courseFile(id), `course-${id}.json`, `the course file of "${id}"`);
     if (read.kind === "ok") {
       const o = read.value;
       name = str(o.name, "Untitled course");

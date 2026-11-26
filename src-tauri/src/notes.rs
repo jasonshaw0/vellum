@@ -1,6 +1,7 @@
 // File access for the notes folder. Every path from the webview is relative to the
 // notes folder and checked here, so nothing outside it can be read or written.
 // Writes are atomic: a temp file is written, flushed to disk, then renamed over the target.
+// Commands run off the main thread (`async`), so a large page save never stalls the window.
 use serde::Serialize;
 use std::fs;
 use std::io::{self, Write};
@@ -27,6 +28,8 @@ fn err(e: io::Error) -> String {
         io::ErrorKind::NotFound => "missing",
         io::ErrorKind::StorageFull => "full",
         io::ErrorKind::PermissionDenied => "denied",
+        // Not valid UTF-8: the file exists but is not text.
+        io::ErrorKind::InvalidData => "unreadable",
         _ => "other",
     };
     format!("{code}: {e}")
@@ -80,12 +83,12 @@ pub fn load_config(app: &AppHandle) -> Option<PathBuf> {
     v.get("notesDir")?.as_str().map(PathBuf::from)
 }
 
-#[tauri::command]
-pub fn notes_dir_get(dir: State<NotesDir>) -> Option<String> {
-    dir.0.lock().unwrap().as_ref().map(|p| p.to_string_lossy().into_owned())
+#[tauri::command(async)]
+pub fn notes_dir_get(dir: State<NotesDir>) -> Result<Option<String>, String> {
+    Ok(dir.0.lock().unwrap().as_ref().map(|p| p.to_string_lossy().into_owned()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn notes_dir_set(app: AppHandle, dir: State<NotesDir>, path: String) -> Result<(), String> {
     let p = PathBuf::from(&path);
     if !p.is_absolute() {
@@ -102,7 +105,7 @@ pub fn notes_dir_set(app: AppHandle, dir: State<NotesDir>, path: String) -> Resu
 }
 
 /// Top-level names in any folder (used to classify a folder before choosing it).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn folder_entries(path: String) -> Result<Vec<String>, String> {
     let p = PathBuf::from(&path);
     if !p.is_dir() {
@@ -115,7 +118,7 @@ pub fn folder_entries(path: String) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn notes_read(dir: State<NotesDir>, path: String) -> Result<Option<String>, String> {
     let p = resolve(&root(&dir)?, &path)?;
     match fs::read_to_string(&p) {
@@ -125,7 +128,7 @@ pub fn notes_read(dir: State<NotesDir>, path: String) -> Result<Option<String>, 
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn notes_write(dir: State<NotesDir>, path: String, text: String) -> Result<(), String> {
     let r = root(&dir)?;
     // A vanished notes folder is an error, not something to quietly recreate.
@@ -135,7 +138,7 @@ pub fn notes_write(dir: State<NotesDir>, path: String, text: String) -> Result<(
     write_atomic(&resolve(&r, &path)?, &text).map_err(err)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn notes_list(dir: State<NotesDir>, path: String) -> Result<Vec<Entry>, String> {
     let p = resolve(&root(&dir)?, &path)?;
     let rd = match fs::read_dir(&p) {
@@ -158,9 +161,13 @@ pub fn notes_list(dir: State<NotesDir>, path: String) -> Result<Vec<Entry>, Stri
     Ok(out)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn notes_move(dir: State<NotesDir>, from: String, to: String) -> Result<(), String> {
     let r = root(&dir)?;
+    // Like writes: a vanished notes folder is an error, never recreated.
+    if !r.is_dir() {
+        return Err("missing: the notes folder is gone".into());
+    }
     let (a, b) = (resolve(&r, &from)?, resolve(&r, &to)?);
     if b.exists() {
         return Err(format!("other: {to} already exists"));
