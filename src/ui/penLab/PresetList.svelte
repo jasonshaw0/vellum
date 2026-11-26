@@ -80,6 +80,7 @@
   }
   li button.selected {
     background: var(--selected);
+    box-shadow: inset 2px 0 0 var(--accent);
   }
   .swatch {
     width: 14px;
@@ -104,6 +105,7 @@
     gap: 0.4rem;
   }
   .danger {
-    color: #b3261e;
+    color: #d4584f;
+    border-color: #d4584f;
   }
 </style>

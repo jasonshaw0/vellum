@@ -256,7 +256,7 @@
     overflow: hidden;
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: #fffdf7;
+    background: var(--paper);
   }
   canvas {
     position: absolute;

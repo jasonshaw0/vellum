@@ -55,6 +55,8 @@
     const v = visible();
     const left = Math.max(0, v.minX), right = Math.min(PAGE_WIDTH, v.maxX), top = Math.max(0, v.minY);
     ctx.fillStyle = paper.paperColor;
+    // The strip box can start slightly above the page: paint that part as plain paper (no lines).
+    if (v.minY < 0) ctx.fillRect(left, v.minY, right - left, -v.minY);
     ctx.fillRect(left, top, right - left, v.maxY - top);
     const g = paperGeometry(paper, v.minY, v.maxY);
     ctx.save();

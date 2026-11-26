@@ -112,7 +112,11 @@
     margin-bottom: 0.75rem;
   }
   h1 {
-    font-size: 1.1rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
     margin: 0;
   }
   .close {
@@ -120,6 +124,8 @@
   }
   header p {
     margin: 0;
-    color: var(--muted);
+    font-size: 1rem;
+    font-weight: 500;
+    color: var(--ink);
   }
 </style>
