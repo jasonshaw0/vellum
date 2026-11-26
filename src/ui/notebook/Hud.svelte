@@ -7,13 +7,15 @@
     tool: string;
     zoom: number;
     selected: number;
+    unsaved?: boolean;
   }
-  let { date, pen, tool, zoom, selected }: Props = $props();
+  let { date, pen, tool, zoom, selected, unsaved = false }: Props = $props();
 </script>
 
 <!-- Status only: the whole window is the writing surface in zoom mode, so nothing here takes input. -->
 <div class="hud">
   <span class="date">{date}</span>
+  {#if unsaved}<span class="unsaved">Not saved: storage is full</span>{/if}
   <span class="pen"><span class="swatch" style:background={pen.color}></span>{pen.name}</span>
   {#if tool !== "pen"}<span class="tool">{tool}</span>{/if}
   {#if selected > 0}<span>{selected} selected</span>{/if}
@@ -48,6 +50,10 @@
   .tool {
     text-transform: capitalize;
     color: #ffd27a;
+  }
+  .unsaved {
+    color: #ff8a80;
+    font-weight: 600;
   }
   .muted {
     color: rgba(255, 255, 255, 0.6);

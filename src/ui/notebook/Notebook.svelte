@@ -10,10 +10,12 @@
   import { createPresetStore } from "../../pens/store";
   import type { PenPreset } from "../../pens/types";
   import { StrokeCache, paintPrepared, prepareStroke, type PreparedStroke } from "../../render/prepared";
-  import { actionFor, type Action } from "../../view/keys";
+  import { actionFor, mustPrevent, type Action } from "../../view/keys";
+  import { gestureRouter } from "../../view/gesture";
   import { screenToPage, wholePageView, zoomLayout, type Rect, type ViewTransform } from "../../view/mapper";
   import { advance, afterStroke, createBox, moveBox, newLine, resizeBox, setZoom, type ZoomBox } from "../../view/zoomBox";
   import PenLab from "../penLab/PenLab.svelte";
+  import { createAutosaver } from "../autosave";
   import { load, save } from "../storage";
   import Hud from "./Hud.svelte";
   import PageView from "./PageView.svelte";
@@ -71,13 +73,17 @@
     if (doc.strokes.length) everHadStrokes = true;
   }
 
-  // Auto-save (stopgap until step 4 writes page files to the notes folder).
-  let saveTimer = 0;
+  // Auto-save (stopgap until step 4 writes page files to the notes folder). A failed
+  // write (storage full) is shown and retried; closing the window flushes immediately.
+  let saveFailed = $state(false);
+  const autosaver = createAutosaver(
+    () => save(KEYS.page(date), serializePage(doc.toPage())),
+    500,
+    (ok) => (saveFailed = !ok),
+  );
   $effect(() => {
     void docVersion;
-    if (!everHadStrokes) return;
-    clearTimeout(saveTimer);
-    saveTimer = window.setTimeout(() => save(KEYS.page(date), serializePage(doc.toPage())), 500);
+    if (everHadStrokes) autosaver.schedule();
   });
 
   // ---------- view ----------
@@ -85,7 +91,7 @@
   let vh = $state(window.innerHeight);
   const aspect = $derived(vw / vh);
   let mode: Mode = $state(load(KEYS.mode) === "whole" ? "whole" : "zoom");
-  let box: ZoomBox = $state(loadBox());
+  let box: ZoomBox = $state.raw(loadBox());
   let scrollY = $state(0);
 
   function loadBox(): ZoomBox {
@@ -101,8 +107,12 @@
     return createBox(a);
   }
 
-  $effect(() => save(KEYS.box(date), JSON.stringify({ x: box.x, y: box.y, zoom: box.zoom })));
-  $effect(() => save(KEYS.mode, mode));
+  $effect(() => {
+    save(KEYS.box(date), JSON.stringify({ x: box.x, y: box.y, zoom: box.zoom }));
+  });
+  $effect(() => {
+    save(KEYS.mode, mode);
+  });
 
   const viewport: Rect = $derived({ x: 0, y: 0, w: vw, h: vh });
   const layout = $derived(zoomLayout(viewport, box));
@@ -114,8 +124,8 @@
   // ---------- writing ----------
   let surface: HTMLDivElement | undefined = $state();
   let labOpen = $state(false);
-  let live: PreparedStroke | null = $state(null);
-  let hover: Vec | null = $state(null);
+  let live: PreparedStroke | null = $state.raw(null);
+  let hover: Vec | null = $state.raw(null);
   let current: { raw: RawSample[]; pen: PenPreset; seed: number } | null = null;
 
   function toPage(cx: number, cy: number): Vec {
@@ -135,11 +145,11 @@
   // ---------- tools ----------
   let tool: Tool = $state("pen");
   /** Selected stroke ids (lasso). Ids survive moves, so this stays valid. */
-  let selection: string[] = $state([]);
-  let lassoPath: Vec[] = $state([]);
+  let selection: string[] = $state.raw([]);
+  let lassoPath: Vec[] = $state.raw([]);
   let eraserPath: Vec[] = [];
-  let erasing: Set<string> = $state(new Set());
-  let drag: { start: Vec; dx: number; dy: number } | null = $state(null);
+  let erasing: Set<string> = $state.raw(new Set());
+  let drag: { start: Vec; dx: number; dy: number } | null = $state.raw(null);
   const eraserRadius = $derived(Math.max(4, 0.5 * activePen.size));
 
   // Drop ids that no longer exist (after undo, erase...).
@@ -148,14 +158,20 @@
     const present = new Set(doc.strokes.map((s) => s.id));
     return selection.filter((id) => present.has(id));
   });
+  const selectionRest = $derived(selectionBounds(prepared, liveSelection));
   const selectionBox = $derived.by(() => {
-    const b = selectionBounds(prepared, liveSelection);
+    const b = selectionRest;
     if (!b || !drag) return b;
     return { minX: b.minX + drag.dx, minY: b.minY + drag.dy, maxX: b.maxX + drag.dx, maxY: b.maxY + drag.dy };
   });
-  const fade: Set<string> = $derived(drag ? new Set(liveSelection) : erasing);
+  // Depends on whether a drag is happening, not on its offset, so moving does not repaint the page.
+  const dragging = $derived(drag !== null);
+  const fade: Set<string> = $derived(dragging ? new Set(liveSelection) : erasing);
+  const movingStrokes = $derived(dragging ? prepared.filter((p) => liveSelection.includes(p.id)) : []);
 
   function setTool(t: Tool) {
+    // Finish a gesture in progress with the tool it started with before switching.
+    router.abort();
     tool = t;
     lassoPath = [];
     erasing = new Set();
@@ -164,17 +180,17 @@
   }
 
   function insideSelection(p: Vec): boolean {
-    const b = selectionBounds(prepared, liveSelection);
+    const b = selectionRest;
     if (!b) return false;
     const pad = 6 / inputView.scale;
     return p.x >= b.minX - pad && p.x <= b.maxX + pad && p.y >= b.minY - pad && p.y <= b.maxY + pad;
   }
 
-  function start(s: RawSample) {
-    if (tool === "pen") {
+  function start(t: Tool, s: RawSample) {
+    if (t === "pen") {
       current = { raw: [s], pen: structuredClone($state.snapshot(activePen)) as PenPreset, seed: doc.strokes.length + 1 };
       live = prepareStroke(current, false);
-    } else if (tool === "eraser") {
+    } else if (t === "eraser") {
       eraserPath = [s];
       erasing = new Set(eraserHits(prepared, eraserPath, eraserRadius));
     } else if (liveSelection.length && insideSelection(s)) {
@@ -185,14 +201,14 @@
     }
   }
 
-  function moveTo(samples: RawSample[], predicted: RawSample[]) {
+  function moveTo(t: Tool, samples: RawSample[], predicted: RawSample[]) {
     const last = samples[samples.length - 1];
     if (!last) return;
-    if (tool === "pen") {
+    if (t === "pen") {
       if (!current) return;
       current.raw.push(...samples);
       live = prepareStroke({ ...current, raw: predicted.length ? current.raw.concat(predicted) : current.raw }, false);
-    } else if (tool === "eraser") {
+    } else if (t === "eraser") {
       if (!eraserPath.length) return;
       // Only the new part of the path needs testing.
       const segment = [eraserPath[eraserPath.length - 1]!, ...samples];
@@ -207,9 +223,9 @@
     }
   }
 
-  function end() {
-    if (tool === "pen") return commit();
-    if (tool === "eraser") {
+  function end(t: Tool) {
+    if (t === "pen") return commit();
+    if (t === "eraser") {
       if (erasing.size) {
         doc.remove([...erasing]);
         changed();
@@ -226,6 +242,8 @@
     }
   }
 
+  const router = gestureRouter<Tool>(() => tool, { start, move: moveTo, end });
+
   $effect(() => {
     if (!surface || labOpen) return;
     const el = surface;
@@ -235,8 +253,10 @@
     const onLeave = () => (hover = null);
     el.addEventListener("pointermove", onHover);
     el.addEventListener("pointerleave", onLeave);
-    const detach = attachPenCapture(el, toPage, { onStart: start, onMove: moveTo, onEnd: end, onCancel: end });
+    const detach = attachPenCapture(el, toPage, router);
     return () => {
+      // Mode switch or Pen Lab mid-stroke: finish the stroke instead of dropping it.
+      router.abort();
       el.removeEventListener("pointermove", onHover);
       el.removeEventListener("pointerleave", onLeave);
       detach();
@@ -317,8 +337,9 @@
       altKey: e.altKey,
       metaKey: e.metaKey,
       targetTag: (e.target as Element | null)?.tagName,
+      targetType: (e.target as HTMLInputElement | null)?.type,
     });
-    if (a && run(a)) e.preventDefault();
+    if (a && (run(a) || mustPrevent(a))) e.preventDefault();
   }
 
   function onWheel(e: WheelEvent) {
@@ -333,13 +354,23 @@
       vh = window.innerHeight;
       box = resizeBox(box, vw / vh);
     };
+    const flush = () => autosaver.flush();
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
     window.addEventListener("resize", onResize);
     window.addEventListener("keydown", onKey);
+    window.addEventListener("pagehide", flush);
+    window.addEventListener("beforeunload", flush);
+    document.addEventListener("visibilitychange", onHidden);
     return () => {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("keydown", onKey);
-      clearTimeout(saveTimer);
-      if (everHadStrokes) save(KEYS.page(date), serializePage(doc.toPage()));
+      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("beforeunload", flush);
+      document.removeEventListener("visibilitychange", onHidden);
+      flush();
+      autosaver.dispose();
     };
   });
 
@@ -358,8 +389,7 @@
 
   /** Lasso path, eraser ring and the selection being dragged; drawn in every view. */
   const toolOverlay = $derived.by(() => {
-    const path = lassoPath, t = tool, h = hover, r = eraserRadius, d = drag;
-    const moving = d ? prepared.filter((p) => liveSelection.includes(p.id)) : [];
+    const path = lassoPath, t = tool, h = hover, r = eraserRadius, d = drag, moving = movingStrokes;
     return (ctx: CanvasRenderingContext2D, v: ViewTransform) => {
       if (path.length > 1) {
         ctx.strokeStyle = "#3b5bab";
@@ -426,11 +456,12 @@
   {#if mode === "zoom"}
     <PageView {prepared} version={docVersion} view={layout.overview} {live} {fade} selection={selectionBox} overlay={overviewOverlay} />
     <PageView {prepared} version={docVersion} view={layout.box} {live} {fade} selection={selectionBox} overlay={boxOverlay} frame />
-    <Hud {date} pen={activePen} {tool} zoom={box.zoom} selected={liveSelection.length} />
+    <Hud {date} pen={activePen} {tool} zoom={box.zoom} selected={liveSelection.length} unsaved={saveFailed} />
     <div class="surface zoom" bind:this={surface}></div>
   {:else}
     <header class="toolbar" style:height="{TOOLBAR_H}px">
       <span class="date">{date}</span>
+      {#if saveFailed}<span class="unsaved">Not saved: storage is full</span>{/if}
       <span class="spacer"></span>
       <PenBar
         {presets}
@@ -500,6 +531,10 @@
   }
   .spacer {
     flex: 1;
+  }
+  .unsaved {
+    color: #b3261e;
+    font-weight: 600;
   }
   .lab {
     position: fixed;

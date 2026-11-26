@@ -7,10 +7,12 @@ export function load(key: string): string | null {
   }
 }
 
-export function save(key: string, value: string): void {
+/** Returns false when the write failed (storage full or unavailable). */
+export function save(key: string, value: string): boolean {
   try {
     localStorage.setItem(key, value);
+    return true;
   } catch {
-    // Storage unavailable: the change lasts for this session only.
+    return false;
   }
 }

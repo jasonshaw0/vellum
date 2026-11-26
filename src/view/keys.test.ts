@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionFor, type KeyInput } from "./keys";
+import { actionFor, mustPrevent, type KeyInput } from "./keys";
 
 const k = (key: string, mods: Partial<KeyInput> = {}): KeyInput => ({ key, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...mods });
 
@@ -47,5 +47,19 @@ describe("actionFor", () => {
     expect(actionFor(k("m", { altKey: true }))).toBeNull();
     expect(actionFor(k("m", { metaKey: true }))).toBeNull();
     expect(actionFor(k("0"))).toBeNull();
+  });
+});
+
+describe("keys in the Pen Lab and on toolbar buttons", () => {
+  it("still closes the Pen Lab with Esc or P after a slider or checkbox was used", () => {
+    expect(actionFor(k("Escape", { targetTag: "INPUT", targetType: "range" }))).toEqual({ kind: "escape" });
+    expect(actionFor(k("p", { targetTag: "INPUT", targetType: "checkbox" }))).toEqual({ kind: "penLab" });
+    expect(actionFor(k("p", { targetTag: "INPUT", targetType: "text" }))).toBeNull();
+    expect(actionFor(k("p", { targetTag: "INPUT" }))).toBeNull();
+  });
+
+  it("always swallows Enter and Space so they never click a focused toolbar button", () => {
+    expect(mustPrevent({ kind: "newLine" })).toBe(true);
+    expect(mustPrevent({ kind: "advance" })).toBe(true);
   });
 });

@@ -24,12 +24,25 @@ export interface KeyInput {
   metaKey: boolean;
   /** tagName of the event target, to ignore typing in fields. */
   targetTag?: string;
+  /** `type` of an input target; sliders and checkboxes do not take typed text. */
+  targetType?: string;
 }
 
-const TEXT_TAGS = new Set(["INPUT", "SELECT", "TEXTAREA"]);
+const NON_TEXT_INPUTS = new Set(["range", "checkbox", "radio", "color", "button", "submit", "reset"]);
+
+function typingInField(k: KeyInput): boolean {
+  const tag = k.targetTag?.toUpperCase();
+  if (tag === "SELECT" || tag === "TEXTAREA") return true;
+  return tag === "INPUT" && !NON_TEXT_INPUTS.has((k.targetType ?? "text").toLowerCase());
+}
+
+/** Keys that must never reach the page even when they do nothing here (they would click a focused button). */
+export function mustPrevent(a: Action): boolean {
+  return a.kind === "newLine" || a.kind === "advance";
+}
 
 export function actionFor(k: KeyInput): Action | null {
-  if (k.targetTag && TEXT_TAGS.has(k.targetTag.toUpperCase())) return null;
+  if (typingInField(k)) return null;
   if (k.altKey || k.metaKey) return null;
   const key = k.key.length === 1 ? k.key.toLowerCase() : k.key;
 
