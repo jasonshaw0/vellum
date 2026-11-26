@@ -52,6 +52,11 @@ export const DEFAULT_BINDINGS: KeyBindings = {
   pan: [b("Alt")],
 };
 
+/** A single non-letter character (e.g. "+") already carries Shift, so Shift is not part of its binding. */
+function shiftIsPartOfChar(key: string): boolean {
+  return key.length === 1 && key.toLowerCase() === key.toUpperCase();
+}
+
 function isModifier(key: string): boolean {
   return MODIFIER_KEYS.has(key);
 }
@@ -62,7 +67,7 @@ export function bindingFromKey(k: KeyInput): Binding {
     key,
     ctrl: k.ctrlKey && key !== "Control",
     alt: k.altKey && key !== "Alt",
-    shift: k.shiftKey && key !== "Shift",
+    shift: k.shiftKey && key !== "Shift" && !shiftIsPartOfChar(key),
     meta: k.metaKey && key !== "Meta",
   };
 }
@@ -74,9 +79,7 @@ export function matches(bind: Binding, k: KeyInput): boolean {
   if (k.altKey !== bind.alt && key !== "Alt") return false;
   if (k.metaKey !== bind.meta && key !== "Meta") return false;
   if (k.shiftKey !== bind.shift) {
-    // A non-letter character already carries Shift (e.g. "+"), so it does not count.
-    const shiftIsPartOfChar = key.length === 1 && key.toLowerCase() === key.toUpperCase();
-    if (!shiftIsPartOfChar && key !== "Shift") return false;
+    if (!shiftIsPartOfChar(key) && key !== "Shift") return false;
   }
   return true;
 }
@@ -109,7 +112,8 @@ export function parseBinding(v: unknown): Binding | null {
   const o = v as Record<string, unknown>;
   if (typeof o.key !== "string" || o.key === "") return null;
   if (typeof o.ctrl !== "boolean" || typeof o.alt !== "boolean" || typeof o.shift !== "boolean" || typeof o.meta !== "boolean") return null;
-  return { key: normKey(o.key), ctrl: o.ctrl, alt: o.alt, shift: o.shift, meta: o.meta };
+  const key = normKey(o.key);
+  return { key, ctrl: o.ctrl, alt: o.alt, shift: o.shift && !shiftIsPartOfChar(key), meta: o.meta };
 }
 
 export function findConflict(map: KeyBindings, bind: Binding, except?: ActionId): ActionId | null {

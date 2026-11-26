@@ -50,6 +50,16 @@ describe("key bindings", () => {
     expect(formatBinding(DEFAULT_BINDINGS.pan[0]!)).toBe("Alt");
     expect(formatBinding(DEFAULT_BINDINGS.settings[0]!)).toBe("Ctrl+,");
   });
+  it("treats Shift as part of a shifted character everywhere", () => {
+    const plus = bindingFromKey(k("+", { shiftKey: true }));
+    expect(plus).toEqual(DEFAULT_BINDINGS.zoomIn[1]);
+    expect(findConflict(DEFAULT_BINDINGS, plus)).toBe("zoomIn");
+    expect(formatBinding(plus)).toBe("+");
+    let st = captureStep(CAPTURE_START, { ...k("Shift", { shiftKey: true }), type: "down" });
+    st = captureStep(st, { ...k("+", { shiftKey: true }), type: "down" });
+    expect(st).toEqual({ status: "done", binding: DEFAULT_BINDINGS.zoomIn[1] });
+    expect(parseBinding({ key: "+", ctrl: false, alt: false, shift: true, meta: false })).toEqual(DEFAULT_BINDINGS.zoomIn[1]);
+  });
   it("parses only well-formed bindings", () => {
     expect(parseBinding({ key: "q", ctrl: false, alt: false, shift: false, meta: false })).not.toBeNull();
     expect(parseBinding({ key: "", ctrl: false })).toBeNull();
