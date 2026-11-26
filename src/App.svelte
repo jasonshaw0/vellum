@@ -1,8 +1,8 @@
 <script lang="ts">
-  import PenLab from "./ui/penLab/PenLab.svelte";
+  import Notebook from "./ui/notebook/Notebook.svelte";
 </script>
 
-<PenLab />
+<Notebook />
 
 <style>
   :global(:root) {

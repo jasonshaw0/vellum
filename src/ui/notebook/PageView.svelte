@@ -50,11 +50,12 @@
     const ctx = fit(below);
     const v = visible();
     ctx.fillStyle = "#fffdf7";
-    ctx.fillRect(Math.max(0, v.minX), v.minY, Math.min(PAGE_WIDTH, v.maxX) - Math.max(0, v.minX), v.maxY - v.minY);
+    const top = Math.max(0, v.minY);
+    ctx.fillRect(Math.max(0, v.minX), top, Math.min(PAGE_WIDTH, v.maxX) - Math.max(0, v.minX), v.maxY - top);
     ctx.strokeStyle = "#b9c7dd";
     ctx.lineWidth = 1 / view.scale;
     ctx.beginPath();
-    for (let y = Math.ceil(v.minY / LINE_SPACING) * LINE_SPACING; y <= v.maxY; y += LINE_SPACING) {
+    for (let y = Math.max(1, Math.ceil(v.minY / LINE_SPACING)) * LINE_SPACING; y <= v.maxY; y += LINE_SPACING) {
       ctx.moveTo(0, y);
       ctx.lineTo(PAGE_WIDTH, y);
     }
@@ -120,7 +121,6 @@
     position: absolute;
     overflow: hidden;
     pointer-events: none;
-    background: #fffdf7;
   }
   .frame {
     outline: 2px solid #d6453d;

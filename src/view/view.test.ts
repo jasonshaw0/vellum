@@ -46,6 +46,21 @@ describe("zoom box", () => {
     close(screenToPage(l.box, { x: r.x, y: r.y }), { x: box.x, y: box.y });
   });
 
+  it("shows the whole box with page around it in the overview", () => {
+    for (const vp of [VP, { x: 0, y: 0, w: 1600, h: 934 }]) {
+      const box = { ...createBox(vp.w / vp.h), y: 640 };
+      const ov = zoomLayout(vp, box).overview;
+      const top = pageToScreen(ov, { x: box.x, y: box.y });
+      const bottom = pageToScreen(ov, { x: box.x + box.w, y: box.y + box.h });
+      expect(top.y).toBeGreaterThan(ov.rect.y);
+      expect(bottom.y).toBeLessThan(ov.rect.y + ov.rect.h);
+      expect((bottom.y - top.y) / ov.rect.h).toBeLessThanOrEqual(0.6 + 1e-9);
+      // the page is centred horizontally
+      const left = pageToScreen(ov, { x: 0, y: 0 }).x, right = pageToScreen(ov, { x: PAGE_WIDTH, y: 0 }).x;
+      expect(left - ov.rect.x).toBeCloseTo(ov.rect.x + ov.rect.w - right, 6);
+    }
+  });
+
   it("keeps the window's shape and stays on the page after a resize", () => {
     const b = { ...createBox(1.6), x: PAGE_WIDTH - 800 };
     const r = resizeBox(b, 0.9);

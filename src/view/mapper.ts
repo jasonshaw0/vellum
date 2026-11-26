@@ -40,13 +40,18 @@ export interface ZoomLayout {
 }
 
 export const OVERVIEW_SHARE = 0.35;
+/** Largest share of the overview height the box frame may take. */
+export const BOX_IN_OVERVIEW = 0.6;
 const MARGIN = 8;
 
 export function zoomLayout(viewport: Rect, box: ZoomBox): ZoomLayout {
+  // The overview shrinks until the box takes at most BOX_IN_OVERVIEW of its height, so
+  // there is always page above and below the line being written; the page is centred.
   const ovH = viewport.h * OVERVIEW_SHARE;
-  const ovScale = viewport.w / PAGE_WIDTH;
-  const ovOriginY = Math.max(0, box.y + box.h / 2 - ovH / 2 / ovScale);
-  const overview: ViewTransform = { rect: { x: viewport.x, y: viewport.y, w: viewport.w, h: ovH }, origin: { x: 0, y: ovOriginY }, scale: ovScale };
+  const ovScale = Math.min(viewport.w / PAGE_WIDTH, (ovH * BOX_IN_OVERVIEW) / box.h);
+  const ovOriginX = -(viewport.w / ovScale - PAGE_WIDTH) / 2;
+  const ovOriginY = box.y + box.h / 2 - ovH / 2 / ovScale;
+  const overview: ViewTransform = { rect: { x: viewport.x, y: viewport.y, w: viewport.w, h: ovH }, origin: { x: ovOriginX, y: ovOriginY }, scale: ovScale };
 
   const aspect = viewport.w / viewport.h;
   const top = viewport.y + ovH + MARGIN;
