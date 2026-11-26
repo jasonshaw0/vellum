@@ -3,6 +3,7 @@
   import { load, save } from "../storage";
   import AppearanceSection from "./AppearanceSection.svelte";
   import KeysSection from "./KeysSection.svelte";
+  import NotesSection from "./NotesSection.svelte";
   import PaperSection from "./PaperSection.svelte";
   import ToolsSection from "./ToolsSection.svelte";
   import WritingSection from "./WritingSection.svelte";
@@ -22,9 +23,12 @@
     onstorechange(): void;
     /** Closes Settings and opens the Pen Lab, on the given pen if any. */
     onopenlab(id?: string): void;
+    /** The notes folder in use, and picking another one. */
+    notesFolder: string;
+    onchangefolder(): void;
     onclose(): void;
   }
-  let { settings, store, version, activeId, onquickedit, onstorechange, onopenlab, onclose }: Props = $props();
+  let { settings, store, version, activeId, onquickedit, onstorechange, onopenlab, notesFolder, onchangefolder, onclose }: Props = $props();
 
   /** The section list, in order. New sections are added here and rendered below. */
   const SECTIONS = [
@@ -33,6 +37,7 @@
     { id: "writing", label: "Writing" },
     { id: "keys", label: "Keys & buttons" },
     { id: "appearance", label: "Appearance" },
+    { id: "notes", label: "Notes" },
   ] as const;
   type SectionId = (typeof SECTIONS)[number]["id"];
 
@@ -94,6 +99,8 @@
         <KeysSection {settings} />
       {:else if section === "appearance"}
         <AppearanceSection {settings} />
+      {:else if section === "notes"}
+        <NotesSection folder={notesFolder} onchange={onchangefolder} />
       {/if}
     </main>
   </div>

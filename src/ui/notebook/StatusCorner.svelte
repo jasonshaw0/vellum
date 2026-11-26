@@ -1,17 +1,21 @@
 <script lang="ts">
   interface Props {
-    date: string;
-    unsaved: boolean;
+    /** "Course · Page". */
+    title: string;
+    /** Why saving fails, while it does. */
+    error: string | null;
+    readonly: boolean;
     show: boolean;
   }
-  let { date, unsaved, show }: Props = $props();
+  let { title, error, readonly, show }: Props = $props();
 </script>
 
 <!-- Status only: the input surface covers the window, so nothing here takes input. -->
-{#if show || unsaved}
+{#if show || error || readonly}
   <div class="status">
-    {#if show}<span class="date">{date}</span>{/if}
-    {#if unsaved}<span class="unsaved">Not saved: storage is full</span>{/if}
+    {#if show}<span class="title">{title}</span>{/if}
+    {#if readonly}<span class="readonly">Read-only: made by a newer pcnotes</span>{/if}
+    {#if error}<span class="unsaved">Not saved: {error}</span>{/if}
   </div>
 {/if}
 
@@ -33,8 +37,13 @@
     pointer-events: none;
     z-index: 3;
   }
-  .date {
+  .title {
     opacity: 0.8;
+    overflow-wrap: anywhere;
+  }
+  .readonly {
+    color: var(--ink);
+    font-weight: 600;
   }
   /* Never dimmed: a red pill, so a failed save cannot go unnoticed. */
   .unsaved {

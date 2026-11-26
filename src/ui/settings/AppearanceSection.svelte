@@ -46,7 +46,7 @@
   </div>
 </div>
 <div class="set-row">
-  <span class="set-label">Show date and status</span>
-  <Toggle label="Show date and status" value={appearance.showStatus} onchange={(v) => set((a) => (a.showStatus = v))} />
+  <span class="set-label">Show page title and status</span>
+  <Toggle label="Show page title and status" value={appearance.showStatus} onchange={(v) => set((a) => (a.showStatus = v))} />
 </div>
 <p class="set-note">The “Not saved” warning always shows, whatever this says.</p>

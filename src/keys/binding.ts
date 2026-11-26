@@ -42,6 +42,7 @@ export const DEFAULT_BINDINGS: KeyBindings = {
   slot9: [b("9")],
   penLab: [b("p")],
   settings: [b(",", { ctrl: true })],
+  library: [b("o")],
   zoomIn: [b("q"), b("+")],
   zoomOut: [b("e"), b("-")],
   moveLeft: [b("a"), b("ArrowLeft")],

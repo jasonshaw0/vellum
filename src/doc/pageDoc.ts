@@ -1,4 +1,4 @@
-// A day page with an undo/redo history. Strokes are never mutated: changes
+// A page with an undo/redo history. Strokes are never mutated: changes
 // replace Stroke objects, so render caches keyed on object identity stay valid.
 import type { Page, Stroke } from "./types";
 
@@ -10,14 +10,14 @@ type Command =
 const HISTORY_LIMIT = 500;
 
 export class PageDoc {
-  readonly date: string;
+  readonly id: string;
   #strokes: Stroke[];
   #undo: Command[] = [];
   #redo: Command[] = [];
   #version = 0;
 
   constructor(page: Page) {
-    this.date = page.date;
+    this.id = page.id;
     this.#strokes = [...page.strokes];
   }
 
@@ -71,7 +71,7 @@ export class PageDoc {
   }
 
   toPage(): Page {
-    return { date: this.date, strokes: [...this.#strokes] };
+    return { id: this.id, strokes: [...this.#strokes] };
   }
 
   #do(c: Command): void {

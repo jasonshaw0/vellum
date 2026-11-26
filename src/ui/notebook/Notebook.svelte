@@ -1,13 +1,11 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import type { RawSample, Vec } from "../../engine/types";
-  import { localDateKey } from "../../doc/date";
   import { eraserHits, lassoSelect, selectionBounds } from "../../doc/hit";
-  import { PageDoc } from "../../doc/pageDoc";
-  import { parsePage, serializePage } from "../../doc/serialize";
   import { attachPenCapture } from "../../input/capture";
   import { lookOf } from "../../pens/look";
-  import { createPresetStore } from "../../pens/store";
+  import type { PresetStore } from "../../pens/store";
+  import type { PageSession } from "../../notes/pageSession";
   import type { PenPreset } from "../../pens/types";
   import { StrokeCache, paintPrepared, prepareStroke, type PreparedStroke } from "../../render/prepared";
   import { heldFromPointer, matches } from "../../keys/binding";
@@ -23,7 +21,6 @@
   import { advance, afterStroke, boxAtTap, createBox, moveBox, newLine, onLine, resizeBox, setLines, type BoxEnv, type ZoomBox } from "../../view/zoomBox";
   import PenLab from "../penLab/PenLab.svelte";
   import Settings from "../settings/Settings.svelte";
-  import { createAutosaver } from "../autosave";
   import { load, save } from "../storage";
   import type { SettingsStore } from "../settings/store.svelte";
   import PageView from "./PageView.svelte";
@@ -36,24 +33,36 @@
   /** What a pen gesture does: the active tool, or panning the view while Alt is held. */
   type Gesture = Tool | "pan";
   const KEYS = {
-    pens: "pcnotes.pens",
     pen: "pcnotes.notebook.pen",
     mode: "pcnotes.view.mode",
     pageZoom: "pcnotes.view.pageZoom",
-    page: (d: string) => `pcnotes.page.${d}`,
-    box: (d: string) => `pcnotes.view.box.${d}`,
+    box: (id: string) => `pcnotes.view.box.${id}`,
   };
 
   interface Props {
     settings: SettingsStore;
+    /** The pens (saved by the app when `onpenschange` is called). */
+    store: PresetStore;
+    /** The open page. The notebook is re-created for each page. */
+    page: PageSession;
+    /** "Course · Page" for the status corner. */
+    title: string;
+    /** Why saving fails, while it does. */
+    saveError: string | null;
+    /** Something covers the notebook (Library, a dialog): the pen is a pointer, keys wait. */
+    blocked: boolean;
+    notesFolder: string;
+    onpenschange(): void;
+    onlibrary(): void;
+    onchangefolder(): void;
   }
-  let { settings }: Props = $props();
+  let { settings, store, page, title, saveError, blocked, notesFolder, onpenschange, onlibrary, onchangefolder }: Props = $props();
   const keys = $derived(settings.current.keys);
 
   // ---------- pens ----------
-  const store = createPresetStore(load(KEYS.pens));
   let storeVersion = $state(0);
-  let activePenId = $state(store.get(load(KEYS.pen) ?? "")?.id ?? store.list()[0]!.id);
+  // The pen store lives as long as the app; the notebook is re-created per page.
+  let activePenId = $state(untrack(() => store.get(load(KEYS.pen) ?? "")?.id ?? store.list()[0]!.id));
   const activePen: PenPreset = $derived.by(() => {
     void storeVersion;
     return store.get(activePenId) ?? store.list()[0]!;
@@ -61,7 +70,7 @@
 
   function storeChanged() {
     storeVersion++;
-    save(KEYS.pens, store.serialize());
+    onpenschange();
     syncTools();
   }
   function selectPen(id: string) {
@@ -82,11 +91,11 @@
   syncTools();
 
   // ---------- page ----------
-  // The page is fixed when the app opens; it does not jump to a new day at midnight.
-  const date = localDateKey(new Date());
-  const doc = new PageDoc(parsePage(load(KEYS.page(date)) ?? "", date));
+  // Fixed for the notebook's life: opening another page re-creates the notebook.
+  const doc = untrack(() => page.doc);
+  const pageId = doc.id;
+  const readonly = untrack(() => page.readonly);
   let docVersion = $state(doc.version);
-  let everHadStrokes = doc.strokes.length > 0;
   const cache = new StrokeCache();
   const prepared: PreparedStroke[] = $derived.by(() => {
     void docVersion;
@@ -95,23 +104,11 @@
     return list;
   });
 
+  /** Every change is saved by the page session (debounced, retried, flushed on close). */
   function changed() {
     docVersion = doc.version;
-    if (doc.strokes.length) everHadStrokes = true;
+    untrack(() => page).changed();
   }
-
-  // Auto-save (stopgap until step 4 writes page files to the notes folder). A failed
-  // write (storage full) is shown and retried; closing the window flushes immediately.
-  let saveFailed = $state(false);
-  const autosaver = createAutosaver(
-    () => save(KEYS.page(date), serializePage(doc.toPage())),
-    500,
-    (ok) => (saveFailed = !ok),
-  );
-  $effect(() => {
-    void docVersion;
-    if (everHadStrokes) autosaver.schedule();
-  });
 
   // ---------- view ----------
   let vw = $state(window.innerWidth);
@@ -134,7 +131,7 @@
     const e = env;
     const num = (n: unknown) => typeof n === "number" && Number.isFinite(n);
     try {
-      const b = JSON.parse(load(KEYS.box(date)) ?? "null");
+      const b = JSON.parse(load(KEYS.box(pageId)) ?? "null");
       if (b && num(b.x) && num(b.y)) {
         if (num(b.lines)) return moveBox({ ...createBox(e, b.lines), x: b.x, y: b.y }, 0, 0, e);
         // Saved before the strip as { x, y, zoom }, with y the top of the old box.
@@ -147,7 +144,7 @@
   }
 
   $effect(() => {
-    save(KEYS.box(date), JSON.stringify({ x: box.x, y: box.y, lines: box.lines }));
+    save(KEYS.box(pageId), JSON.stringify({ x: box.x, y: box.y, lines: box.lines }));
   });
   $effect(() => {
     save(KEYS.mode, mode);
@@ -205,8 +202,8 @@
   /** The pen to show first when the Pen Lab opens. */
   let labPenId = $state("");
   let settingsOpen = $state(false);
-  /** Pen Lab or Settings covers the notebook: the pen is a pointer, never ink. */
-  const overlayOpen = $derived(labOpen || settingsOpen);
+  /** Pen Lab, Settings, the Library or a dialog covers the notebook: the pen is a pointer, never ink. */
+  const overlayOpen = $derived(labOpen || settingsOpen || blocked);
   let live: PreparedStroke | null = $state.raw(null);
   /** Where the pen hovers, in screen pixels. Kept on screen so the marker stays under
    *  the pen when the view moves (WASD, panning, advancing) without the pen moving. */
@@ -479,7 +476,8 @@
       }
     };
     const onCancel = () => (tap = null);
-    const accept = (cx: number, cy: number) => inRect(writingArea, { x: cx, y: cy });
+    // A read-only page (made by a newer pcnotes) can be panned but not written on.
+    const accept = (cx: number, cy: number) => (!readonly || panHeld) && inRect(writingArea, { x: cx, y: cy });
     // Registered before the capture so Alt is known when the gesture starts.
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("pointermove", onHover);
@@ -501,8 +499,8 @@
 
   // ---------- keyboard ----------
   function run(a: ActionId | "escape"): boolean {
-    // Settings closes itself on Esc; every other binding waits until it closes.
-    if (settingsOpen) return false;
+    // Settings and the Library close themselves on Esc; every other binding waits until they close.
+    if (settingsOpen || blocked) return false;
     if (labOpen) {
       if (a === "escape" || a === "penLab") {
         labOpen = false;
@@ -516,10 +514,15 @@
     }
     switch (a) {
       case "undo":
-        if (doc.undo()) changed();
+        if (!readonly && doc.undo()) changed();
         return true;
       case "redo":
-        if (doc.redo()) changed();
+        if (!readonly && doc.redo()) changed();
+        return true;
+      case "library":
+        closeQuickEdit();
+        toolsOpen = false;
+        onlibrary();
         return true;
       case "toggleMode":
         // Finish a stroke in progress in the mode it started in.
@@ -559,7 +562,7 @@
         setTool(tool === "lasso" ? "pen" : "lasso");
         return true;
       case "deleteSelection":
-        if (!liveSelection.length) return false;
+        if (readonly || !liveSelection.length) return false;
         doc.remove(liveSelection);
         selection = [];
         changed();
@@ -612,6 +615,8 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    // Something covers the notebook: its keys (Enter, Space…) belong to that, not to writing.
+    if (blocked) return;
     const a = resolveKey(keys, keyInput(e));
     if (a === "pan") {
       // Held for panning; keep the browser from treating it as a menu key.
@@ -647,10 +652,6 @@
       vw = window.innerWidth;
       vh = window.innerHeight;
     };
-    const flush = () => autosaver.flush();
-    const onHidden = () => {
-      if (document.visibilityState === "hidden") flush();
-    };
     window.addEventListener("resize", onResize);
     // Not passive: Ctrl+wheel / pinch must be able to cancel the webview's own zoom.
     window.addEventListener("wheel", onWheel, { passive: false });
@@ -663,20 +664,12 @@
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
-    window.addEventListener("pagehide", flush);
-    window.addEventListener("beforeunload", flush);
-    document.addEventListener("visibilitychange", onHidden);
     return () => {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
-      window.removeEventListener("pagehide", flush);
-      window.removeEventListener("beforeunload", flush);
-      document.removeEventListener("visibilitychange", onHidden);
-      flush();
-      autosaver.dispose();
     };
   });
 
@@ -767,7 +760,7 @@
   {:else}
     <PageView paper={settings.current.paper} {prepared} version={docVersion} view={pageT} {live} {fade} selection={selectionBox} overlay={wholeOverlay} />
   {/if}
-  <StatusCorner {date} unsaved={saveFailed} show={settings.current.appearance.showStatus} />
+  <StatusCorner {title} error={saveError} {readonly} show={settings.current.appearance.showStatus} />
   <div class="margin" style:width="{layout.column.x}px" style:height="{layout.pageArea.y + layout.pageArea.h}px">
     <ToolMargin
       tools={marginTools}
@@ -779,6 +772,7 @@
       onopenchange={(o) => (toolsOpen = o)}
       onlab={() => openLab()}
       onsettings={openSettings}
+      {onlibrary}
     />
   </div>
   {#if quick}
@@ -811,7 +805,7 @@
   {/if}
   {#if settingsOpen}
     <div class="settings-layer">
-      <Settings {settings} {store} version={storeVersion} activeId={activePenId} onquickedit={quickEdit} onstorechange={storeChanged} onopenlab={openLab} onclose={() => (settingsOpen = false)} />
+      <Settings {settings} {store} version={storeVersion} activeId={activePenId} onquickedit={quickEdit} onstorechange={storeChanged} onopenlab={openLab} {notesFolder} {onchangefolder} onclose={() => (settingsOpen = false)} />
     </div>
   {/if}
 </div>
