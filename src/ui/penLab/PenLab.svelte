@@ -1,33 +1,29 @@
 <script lang="ts">
-  import { createPresetStore } from "../../pens/store";
+  import { untrack } from "svelte";
+  import type { PresetStore } from "../../pens/store";
   import type { PenPreset } from "../../pens/types";
+  import { load, save } from "../storage";
   import PenControls from "./PenControls.svelte";
   import PresetList from "./PresetList.svelte";
   import TestStrip from "./TestStrip.svelte";
 
-  // User pens live in localStorage until step 4 adds pens.json in the notes folder.
-  const STORAGE_KEY = "pcnotes.pens";
+  interface Props {
+    /** Owned by the notebook, which also persists it. */
+    store: PresetStore;
+    /** Called after any change to the store. */
+    onstorechange: () => void;
+    onclose: () => void;
+    /** Pen to show first (the notebook's active pen). */
+    initialId?: string;
+  }
+  let { store, onstorechange, onclose, initialId }: Props = $props();
+
   const SELECTED_KEY = "pcnotes.lab.selected";
 
-  function load(key: string): string | null {
-    try {
-      return localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  }
-  function save(key: string, value: string) {
-    try {
-      localStorage.setItem(key, value);
-    } catch {
-      // Storage unavailable: changes last for this session only.
-    }
-  }
-
-  const store = createPresetStore(load(STORAGE_KEY));
   // The store is a plain object; bump this to make Svelte re-read it.
   let version = $state(0);
-  let selectedId = $state(store.get(load(SELECTED_KEY) ?? "")?.id ?? store.list()[0]!.id);
+  // Only the starting selection comes from props; after that the Lab tracks its own.
+  let selectedId = $state(untrack(() => store.get(initialId ?? load(SELECTED_KEY) ?? "")?.id ?? store.list()[0]!.id));
   let livePressure: number | null = $state(null);
 
   const presets = $derived.by(() => {
@@ -41,7 +37,7 @@
 
   function changed() {
     version++;
-    save(STORAGE_KEY, store.serialize());
+    onstorechange();
   }
 
   function select(id: string) {
@@ -77,6 +73,7 @@
     <header>
       <h1>Pen Lab</h1>
       <p>{pen.name}</p>
+      <button class="close" onclick={onclose} title="Back to the notebook (P or Esc)">Close</button>
     </header>
     <TestStrip {pen} onpressure={(p) => (livePressure = p)} />
   </main>
@@ -115,11 +112,20 @@
     margin-bottom: 0.75rem;
   }
   h1 {
-    font-size: 1.1rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
     margin: 0;
+  }
+  .close {
+    margin-left: auto;
   }
   header p {
     margin: 0;
-    color: var(--muted);
+    font-size: 1rem;
+    font-weight: 500;
+    color: var(--ink);
   }
 </style>

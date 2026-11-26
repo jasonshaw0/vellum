@@ -15,6 +15,8 @@ export function attachPenCapture(
   el: HTMLElement,
   toPage: (clientX: number, clientY: number) => { x: number; y: number },
   h: CaptureHandlers,
+  /** Where a stroke may start; a pen-down elsewhere is not captured and starts nothing. */
+  accept?: (clientX: number, clientY: number) => boolean,
 ): () => void {
   let active: number | null = null;
 
@@ -26,6 +28,7 @@ export function attachPenCapture(
 
   const down = (e: PointerEvent) => {
     if (!accepted(e) || e.button !== 0 || active !== null) return;
+    if (accept && !accept(e.clientX, e.clientY)) return;
     active = e.pointerId;
     el.setPointerCapture(e.pointerId);
     e.preventDefault();

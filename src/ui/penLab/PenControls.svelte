@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { StabiliserMethod } from "../../engine/stabilise";
   import { DEFAULT_METHODS } from "../../pens/parse";
+  import { PEN_LOOKS, lookOf, type PenLook } from "../../pens/look";
   import type { PenPreset, RendererKind } from "../../pens/types";
   import CurveEditor from "./CurveEditor.svelte";
   import Slider from "./Slider.svelte";
@@ -21,6 +22,15 @@
     { kind: "stamp", label: "Pencil grain" },
     { kind: "marker", label: "Marker" },
   ];
+  const LOOK_LABELS: Record<PenLook, string> = {
+    ballpoint: "Ballpoint",
+    fineliner: "Fineliner",
+    fountain: "Fountain pen",
+    brush: "Brush pen",
+    pencil: "Pencil",
+    marker: "Marker",
+    highlighter: "Highlighter",
+  };
   const METHODS: { kind: StabiliserMethod["kind"]; label: string; hint: string }[] = [
     { kind: "none", label: "None", hint: "Ink follows the pen exactly." },
     { kind: "oneEuro", label: "Adaptive (One Euro)", hint: "Smooths slow movement a lot, fast movement a little." },
@@ -57,6 +67,12 @@
       <span>Type</span>
       <select value={pen.renderer} onchange={(e) => edit((p) => (p.renderer = (e.currentTarget as HTMLSelectElement).value as RendererKind))}>
         {#each RENDERERS as r (r.kind)}<option value={r.kind}>{r.label}</option>{/each}
+      </select>
+    </label>
+    <label class="row">
+      <span>Looks like</span>
+      <select value={lookOf(pen)} onchange={(e) => edit((p) => (p.look = (e.currentTarget as HTMLSelectElement).value as PenLook))}>
+        {#each PEN_LOOKS as l (l)}<option value={l}>{LOOK_LABELS[l]}</option>{/each}
       </select>
     </label>
     <label class="row">

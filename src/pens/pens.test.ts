@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { BUILTINS } from "./builtins";
+import { lookOf, sizeDotRadius } from "./look";
 import { parsePresets } from "./parse";
+import type { PenPreset } from "./types";
 import { createPresetStore } from "./store";
 
 describe("built-in presets", () => {
@@ -75,5 +77,24 @@ describe("parsePresets with hostile stabiliser kinds", () => {
   it("clamps spring drag above zero so the ink settles", () => {
     const [p] = parsePresets([{ renderer: "outline", stabiliser: { method: { kind: "spring", mass: 6, drag: 0 } } }]);
     expect(p!.stabiliser.method).toEqual({ kind: "spring", mass: 6, drag: 0.05 });
+  });
+
+  it("derives a look for every built-in", () => {
+    expect(BUILTINS.map(lookOf)).toEqual(["ballpoint", "fineliner", "fountain", "brush", "pencil", "marker", "highlighter"]);
+  });
+  it("derives a look for old user pens from the renderer", () => {
+    const copy = (id: string, over: Partial<PenPreset>) => ({ ...BUILTINS[0]!, look: undefined, id: "user:x", builtin: false, ...over });
+    expect(lookOf(copy("", { renderer: "nib" }))).toBe("fountain");
+    expect(lookOf(copy("", { renderer: "marker", blend: "multiply" }))).toBe("highlighter");
+    expect(lookOf(copy("", { renderer: "stamp", look: "brush" }))).toBe("brush");
+  });
+  it("parses look and drops an unknown one", () => {
+    const [a, b] = parsePresets([{ ...BUILTINS[0], look: "pencil" }, { ...BUILTINS[0], look: "crayon" }]);
+    expect(a!.look).toBe("pencil");
+    expect(b!.look).toBeUndefined();
+  });
+  it("keeps size dots readable", () => {
+    expect(sizeDotRadius(0.5)).toBe(1.6);
+    expect(sizeDotRadius(40)).toBe(8);
   });
 });

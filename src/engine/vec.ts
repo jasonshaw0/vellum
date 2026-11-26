@@ -37,3 +37,12 @@ export function dedupe<T extends Vec>(pts: T[], eps = 1e-6): T[] {
 export function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
 }
+
+/** Distance from a point to the segment a-b. */
+export function distanceToSegment(pt: Vec, a: Vec, b: Vec): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  const u = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / len2));
+  return Math.hypot(pt.x - (a.x + dx * u), pt.y - (a.y + dy * u));
+}
