@@ -8,15 +8,18 @@
     orientation: "up" | "right";
     raised?: boolean;
   }
-  let { look, color = "#1b2a4a", size = 3, orientation, raised = false }: Props = $props();
+  let { look, color = "#1b2a4a", size, orientation, raised = false }: Props = $props();
 
   const BODY = "#f7f5f0";
   const EDGE = "#b9b3a8";
+  /** The eraser has no ink; its size dot (its radius) is a neutral grey. */
+  const ERASER_DOT = "#4b5058";
   const inked = $derived(look !== "eraser" && look !== "lasso");
   const wide = $derived(look === "highlighter");
   const bx = $derived(wide ? 8 : 10);
   const bw = $derived(wide ? 28 : 24);
-  const r = $derived(sizeDotRadius(size));
+  const r = $derived(sizeDotRadius(size ?? 3));
+  const eraserDot = $derived(look === "eraser" && size !== undefined);
   const right = $derived(orientation === "right");
   // Slide 12 px toward the tip.
   const shift = $derived(raised ? (right ? "translateX(12px)" : "translateY(-12px)") : "");
@@ -36,6 +39,9 @@
       <rect x={bx} y="64" width={bw} height="9" fill={color} />
       <circle cx="22" cy="96" r="9.5" fill="#fff" stroke="#ddd" />
       <circle cx="22" cy="96" {r} fill={color} />
+    {:else if eraserDot}
+      <circle cx="22" cy="96" r="9.5" fill="#fff" stroke="#ddd" />
+      <circle cx="22" cy="96" {r} fill={ERASER_DOT} />
     {/if}
 
     {#if look === "ballpoint"}
