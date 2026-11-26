@@ -16,6 +16,9 @@
     --bg: #26282e;
     --panel: #1f2126;
     --paper: #fffdf7;
+    --paper-ink: #1f2430;
+    --paper-muted: #6b7280;
+    --paper-line: #dcd8d0;
     --ink: #e8e6e1;
     --muted: #9a9ca3;
     --line: #3a3d45;
@@ -27,6 +30,9 @@
     --bg: #f4f2ee;
     --panel: #fbfaf7;
     --paper: #fffdf7;
+    --paper-ink: #1f2430;
+    --paper-muted: #6b7280;
+    --paper-line: #dcd8d0;
     --ink: #1f2430;
     --muted: #6b7280;
     --line: #dcd8d0;

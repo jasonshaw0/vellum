@@ -88,18 +88,18 @@
   }
   .frame {
     fill: var(--paper);
-    stroke: var(--line);
+    stroke: var(--paper-line);
   }
   .grid {
-    stroke: var(--line);
+    stroke: var(--paper-line);
     stroke-dasharray: 2 3;
   }
   .arm {
-    stroke: var(--muted);
+    stroke: var(--paper-muted);
   }
   .curve {
     fill: none;
-    stroke: var(--ink);
+    stroke: var(--paper-ink);
     stroke-width: 2;
   }
   .handle {
@@ -110,7 +110,7 @@
     fill: #d6453d;
   }
   .disabled .handle {
-    fill: var(--muted);
+    fill: var(--paper-muted);
     cursor: default;
   }
 </style>
