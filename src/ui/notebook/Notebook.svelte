@@ -10,7 +10,9 @@
   import { createPresetStore } from "../../pens/store";
   import type { PenPreset } from "../../pens/types";
   import { StrokeCache, paintPrepared, prepareStroke, type PreparedStroke } from "../../render/prepared";
-  import { actionFor, mustPrevent, type Action } from "../../view/keys";
+  import { DEFAULT_BINDINGS, heldFromPointer, matches } from "../../keys/binding";
+  import type { ActionId } from "../../keys/actions";
+  import { mustPrevent, resolveKey } from "../../view/keys";
   import { gestureRouter } from "../../view/gesture";
   import { pageToScreen, screenToPage, wholePageView, zoomLayout, type Rect, type ViewTransform } from "../../view/mapper";
   import { advance, afterStroke, createBox, moveBox, newLine, resizeBox, setZoom, type ZoomBox } from "../../view/zoomBox";
@@ -157,7 +159,7 @@
   let drag: { start: Vec; dx: number; dy: number } | null = $state.raw(null);
   const eraserRadius = $derived(Math.max(4, 0.5 * activePen.size));
   /** Alt held: the pen drags the page instead of using the tool. */
-  let altHeld = $state(false);
+  let panHeld = $state(false);
   /** Where a pan started, in screen pixels, with the view it started from. */
   let pan: { screen: Vec; scale: number; box: ZoomBox; scrollY: number } | null = $state.raw(null);
 
@@ -265,27 +267,35 @@
     }
   }
 
-  const router = gestureRouter<Gesture>(() => (altHeld ? "pan" : tool), { start, move: moveTo, end });
+  const router = gestureRouter<Gesture>(() => (panHeld ? "pan" : tool), { start, move: moveTo, end });
 
   $effect(() => {
     if (!surface || labOpen) return;
     const el = surface;
     // Pointer events carry the Alt state too, so a missed keyup cannot leave panning stuck.
-    const syncAlt = (e: PointerEvent) => (altHeld = e.altKey);
+    const syncPan = (e: PointerEvent) => {
+      for (const b of DEFAULT_BINDINGS.pan) {
+        const held = heldFromPointer(b, e);
+        if (held !== null) {
+          panHeld = held;
+          return;
+        }
+      }
+    };
     const onHover = (e: PointerEvent) => {
-      syncAlt(e);
+      syncPan(e);
       if (e.pointerType !== "touch") hoverScreen = { x: e.clientX, y: e.clientY };
     };
     const onLeave = () => (hoverScreen = null);
     // Registered before the capture so Alt is known when the gesture starts.
-    el.addEventListener("pointerdown", syncAlt);
+    el.addEventListener("pointerdown", syncPan);
     el.addEventListener("pointermove", onHover);
     el.addEventListener("pointerleave", onLeave);
     const detach = attachPenCapture(el, toPage, router);
     return () => {
       // Mode switch or Pen Lab mid-stroke: finish the stroke instead of dropping it.
       router.abort();
-      el.removeEventListener("pointerdown", syncAlt);
+      el.removeEventListener("pointerdown", syncPan);
       el.removeEventListener("pointermove", onHover);
       el.removeEventListener("pointerleave", onLeave);
       detach();
@@ -293,15 +303,15 @@
   });
 
   // ---------- keyboard ----------
-  function run(a: Action): boolean {
+  function run(a: ActionId | "escape"): boolean {
     if (labOpen) {
-      if (a.kind === "escape" || a.kind === "penLab") {
+      if (a === "escape" || a === "penLab") {
         labOpen = false;
         return true;
       }
       return false;
     }
-    switch (a.kind) {
+    switch (a) {
       case "undo":
         if (doc.undo()) changed();
         return true;
@@ -315,18 +325,26 @@
       case "penLab":
         labOpen = true;
         return true;
-      case "pen": {
-        const p = presets[a.index];
+      case "slot1":
+      case "slot2":
+      case "slot3":
+      case "slot4":
+      case "slot5":
+      case "slot6":
+      case "slot7":
+      case "slot8":
+      case "slot9": {
+        const p = presets[Number(a.slice(4)) - 1];
         if (p) {
           selectPen(p.id);
           setTool("pen");
         }
         return true;
       }
-      case "toggleEraser":
+      case "eraser":
         setTool(tool === "eraser" ? "pen" : "eraser");
         return true;
-      case "toggleLasso":
+      case "lasso":
         setTool(tool === "lasso" ? "pen" : "lasso");
         return true;
       case "deleteSelection":
@@ -346,26 +364,27 @@
       case "newLine":
         if (mode === "zoom") box = newLine(box);
         return mode === "zoom";
-      case "zoom":
-        if (mode === "zoom") box = setZoom(box, box.zoom + a.delta, aspect);
+      case "zoomIn":
+      case "zoomOut":
+        if (mode === "zoom") box = setZoom(box, box.zoom + (a === "zoomIn" ? 0.25 : -0.25), aspect);
         return mode === "zoom";
-      case "move":
-        if (mode === "zoom") box = moveBox(box, a.dx * box.w, a.dy * LINE_SPACING);
-        else scrollY = Math.max(0, scrollY + a.dy * LINE_SPACING * 2);
+      case "moveLeft":
+      case "moveRight":
+      case "moveUp":
+      case "moveDown": {
+        const dx = a === "moveLeft" ? -0.3 : a === "moveRight" ? 0.3 : 0;
+        const dy = a === "moveUp" ? -1 : a === "moveDown" ? 1 : 0;
+        if (mode === "zoom") box = moveBox(box, dx * box.w, dy * LINE_SPACING);
+        else scrollY = Math.max(0, scrollY + dy * LINE_SPACING * 2);
         return true;
+      }
       default:
         return false;
     }
   }
 
-  function onKey(e: KeyboardEvent) {
-    if (e.key === "Alt") {
-      // Held for panning; keep the browser from treating it as a menu key.
-      altHeld = true;
-      e.preventDefault();
-      return;
-    }
-    const a = actionFor({
+  function keyInput(e: KeyboardEvent) {
+    return {
       key: e.key,
       ctrlKey: e.ctrlKey,
       shiftKey: e.shiftKey,
@@ -373,7 +392,17 @@
       metaKey: e.metaKey,
       targetTag: (e.target as Element | null)?.tagName,
       targetType: (e.target as HTMLInputElement | null)?.type,
-    });
+    };
+  }
+
+  function onKey(e: KeyboardEvent) {
+    const a = resolveKey(DEFAULT_BINDINGS, keyInput(e));
+    if (a === "pan") {
+      // Held for panning; keep the browser from treating it as a menu key.
+      panHeld = true;
+      e.preventDefault();
+      return;
+    }
     if (a && (run(a) || mustPrevent(a))) e.preventDefault();
   }
 
@@ -395,11 +424,11 @@
     };
     window.addEventListener("resize", onResize);
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.key !== "Alt") return;
-      altHeld = false;
+      if (!DEFAULT_BINDINGS.pan.some((b) => matches(b, keyInput(e)))) return;
+      panHeld = false;
       e.preventDefault();
     };
-    const onBlur = () => (altHeld = false);
+    const onBlur = () => (panHeld = false);
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
@@ -501,7 +530,7 @@
   {#if mode === "zoom"}
     <PageView {prepared} version={docVersion} view={layout.overview} {live} {fade} selection={selectionBox} overlay={overviewOverlay} />
     <PageView {prepared} version={docVersion} view={layout.box} {live} {fade} selection={selectionBox} overlay={boxOverlay} frame />
-    <Hud {date} pen={activePen} tool={altHeld || pan ? "pan" : tool} zoom={box.zoom} selected={liveSelection.length} unsaved={saveFailed} />
+    <Hud {date} pen={activePen} tool={panHeld || pan ? "pan" : tool} zoom={box.zoom} selected={liveSelection.length} unsaved={saveFailed} />
     <div class="surface zoom" bind:this={surface}></div>
   {:else}
     <header class="toolbar" style:height="{TOOLBAR_H}px">
@@ -519,14 +548,14 @@
           setTool("pen");
         }}
         ontool={setTool}
-        onundo={() => run({ kind: "undo" })}
-        onredo={() => run({ kind: "redo" })}
-        onmode={() => run({ kind: "toggleMode" })}
-        onlab={() => run({ kind: "penLab" })}
+        onundo={() => run("undo")}
+        onredo={() => run("redo")}
+        onmode={() => run("toggleMode")}
+        onlab={() => run("penLab")}
       />
     </header>
     <PageView {prepared} version={docVersion} view={wholeView} {live} {fade} selection={selectionBox} overlay={wholeOverlay} />
-    <div class="surface whole" class:panning={altHeld} class:grabbing={pan !== null} style:top="{TOOLBAR_H}px" bind:this={surface}></div>
+    <div class="surface whole" class:panning={panHeld} class:grabbing={pan !== null} style:top="{TOOLBAR_H}px" bind:this={surface}></div>
   {/if}
 
   {#if labOpen}
