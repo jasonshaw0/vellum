@@ -2,6 +2,7 @@
   import type { PresetStore } from "../../pens/store";
   import { load, save } from "../storage";
   import AppearanceSection from "./AppearanceSection.svelte";
+  import KeysSection from "./KeysSection.svelte";
   import PaperSection from "./PaperSection.svelte";
   import ToolsSection from "./ToolsSection.svelte";
   import WritingSection from "./WritingSection.svelte";
@@ -30,6 +31,7 @@
     { id: "tools", label: "Tools" },
     { id: "paper", label: "Paper" },
     { id: "writing", label: "Writing" },
+    { id: "keys", label: "Keys & buttons" },
     { id: "appearance", label: "Appearance" },
   ] as const;
   type SectionId = (typeof SECTIONS)[number]["id"];
@@ -88,6 +90,8 @@
         <PaperSection {settings} />
       {:else if section === "writing"}
         <WritingSection {settings} />
+      {:else if section === "keys"}
+        <KeysSection {settings} />
       {:else if section === "appearance"}
         <AppearanceSection {settings} />
       {/if}
