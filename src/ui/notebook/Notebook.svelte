@@ -3,12 +3,13 @@
   import { LINE_SPACING } from "../../engine/constants";
   import type { RawSample, Vec } from "../../engine/types";
   import { localDateKey } from "../../doc/date";
+  import { eraserHits, lassoSelect, selectionBounds } from "../../doc/hit";
   import { PageDoc } from "../../doc/pageDoc";
   import { parsePage, serializePage } from "../../doc/serialize";
   import { attachPenCapture } from "../../input/capture";
   import { createPresetStore } from "../../pens/store";
   import type { PenPreset } from "../../pens/types";
-  import { StrokeCache, prepareStroke, type PreparedStroke } from "../../render/prepared";
+  import { StrokeCache, paintPrepared, prepareStroke, type PreparedStroke } from "../../render/prepared";
   import { actionFor, type Action } from "../../view/keys";
   import { screenToPage, wholePageView, zoomLayout, type Rect, type ViewTransform } from "../../view/mapper";
   import { advance, afterStroke, createBox, moveBox, newLine, resizeBox, setZoom, type ZoomBox } from "../../view/zoomBox";
@@ -16,6 +17,8 @@
   import { load, save } from "../storage";
   import Hud from "./Hud.svelte";
   import PageView from "./PageView.svelte";
+  import PenBar from "./PenBar.svelte";
+  import type { Tool } from "./tool";
 
   type Mode = "zoom" | "whole";
   const TOOLBAR_H = 44;
@@ -129,6 +132,100 @@
     if (mode === "zoom") box = afterStroke(box, c.raw[c.raw.length - 1]!);
   }
 
+  // ---------- tools ----------
+  let tool: Tool = $state("pen");
+  /** Selected stroke ids (lasso). Ids survive moves, so this stays valid. */
+  let selection: string[] = $state([]);
+  let lassoPath: Vec[] = $state([]);
+  let eraserPath: Vec[] = [];
+  let erasing: Set<string> = $state(new Set());
+  let drag: { start: Vec; dx: number; dy: number } | null = $state(null);
+  const eraserRadius = $derived(Math.max(4, 0.5 * activePen.size));
+
+  // Drop ids that no longer exist (after undo, erase...).
+  const liveSelection = $derived.by(() => {
+    void docVersion;
+    const present = new Set(doc.strokes.map((s) => s.id));
+    return selection.filter((id) => present.has(id));
+  });
+  const selectionBox = $derived.by(() => {
+    const b = selectionBounds(prepared, liveSelection);
+    if (!b || !drag) return b;
+    return { minX: b.minX + drag.dx, minY: b.minY + drag.dy, maxX: b.maxX + drag.dx, maxY: b.maxY + drag.dy };
+  });
+  const fade: Set<string> = $derived(drag ? new Set(liveSelection) : erasing);
+
+  function setTool(t: Tool) {
+    tool = t;
+    lassoPath = [];
+    erasing = new Set();
+    drag = null;
+    if (t !== "lasso") selection = [];
+  }
+
+  function insideSelection(p: Vec): boolean {
+    const b = selectionBounds(prepared, liveSelection);
+    if (!b) return false;
+    const pad = 6 / inputView.scale;
+    return p.x >= b.minX - pad && p.x <= b.maxX + pad && p.y >= b.minY - pad && p.y <= b.maxY + pad;
+  }
+
+  function start(s: RawSample) {
+    if (tool === "pen") {
+      current = { raw: [s], pen: structuredClone($state.snapshot(activePen)) as PenPreset, seed: doc.strokes.length + 1 };
+      live = prepareStroke(current, false);
+    } else if (tool === "eraser") {
+      eraserPath = [s];
+      erasing = new Set(eraserHits(prepared, eraserPath, eraserRadius));
+    } else if (liveSelection.length && insideSelection(s)) {
+      drag = { start: s, dx: 0, dy: 0 };
+    } else {
+      selection = [];
+      lassoPath = [s];
+    }
+  }
+
+  function moveTo(samples: RawSample[], predicted: RawSample[]) {
+    const last = samples[samples.length - 1];
+    if (!last) return;
+    if (tool === "pen") {
+      if (!current) return;
+      current.raw.push(...samples);
+      live = prepareStroke({ ...current, raw: predicted.length ? current.raw.concat(predicted) : current.raw }, false);
+    } else if (tool === "eraser") {
+      if (!eraserPath.length) return;
+      // Only the new part of the path needs testing.
+      const segment = [eraserPath[eraserPath.length - 1]!, ...samples];
+      eraserPath.push(...samples);
+      const hits = eraserHits(prepared, segment, eraserRadius).filter((id) => !erasing.has(id));
+      if (hits.length) erasing = new Set([...erasing, ...hits]);
+      hover = last;
+    } else if (drag) {
+      drag = { ...drag, dx: last.x - drag.start.x, dy: last.y - drag.start.y };
+    } else if (lassoPath.length) {
+      lassoPath = [...lassoPath, ...samples];
+    }
+  }
+
+  function end() {
+    if (tool === "pen") return commit();
+    if (tool === "eraser") {
+      if (erasing.size) {
+        doc.remove([...erasing]);
+        changed();
+      }
+      eraserPath = [];
+      erasing = new Set();
+    } else if (drag) {
+      doc.move(liveSelection, drag.dx, drag.dy);
+      drag = null;
+      changed();
+    } else if (lassoPath.length) {
+      selection = lassoSelect(prepared, lassoPath);
+      lassoPath = [];
+    }
+  }
+
   $effect(() => {
     if (!surface || labOpen) return;
     const el = surface;
@@ -138,19 +235,7 @@
     const onLeave = () => (hover = null);
     el.addEventListener("pointermove", onHover);
     el.addEventListener("pointerleave", onLeave);
-    const detach = attachPenCapture(el, toPage, {
-      onStart(s) {
-        current = { raw: [s], pen: structuredClone($state.snapshot(activePen)) as PenPreset, seed: doc.strokes.length + 1 };
-        live = prepareStroke(current, false);
-      },
-      onMove(samples, predicted) {
-        if (!current) return;
-        current.raw.push(...samples);
-        live = prepareStroke({ ...current, raw: predicted.length ? current.raw.concat(predicted) : current.raw }, false);
-      },
-      onEnd: commit,
-      onCancel: commit,
-    });
+    const detach = attachPenCapture(el, toPage, { onStart: start, onMove: moveTo, onEnd: end, onCancel: end });
     return () => {
       el.removeEventListener("pointermove", onHover);
       el.removeEventListener("pointerleave", onLeave);
@@ -183,9 +268,28 @@
         return true;
       case "pen": {
         const p = presets[a.index];
-        if (p) selectPen(p.id);
+        if (p) {
+          selectPen(p.id);
+          setTool("pen");
+        }
         return true;
       }
+      case "toggleEraser":
+        setTool(tool === "eraser" ? "pen" : "eraser");
+        return true;
+      case "toggleLasso":
+        setTool(tool === "lasso" ? "pen" : "lasso");
+        return true;
+      case "deleteSelection":
+        if (!liveSelection.length) return false;
+        doc.remove(liveSelection);
+        selection = [];
+        changed();
+        return true;
+      case "escape":
+        if (liveSelection.length) selection = [];
+        else setTool("pen");
+        return true;
       case "advance":
         if (mode === "zoom") box = advance(box);
         else scrollY += (0.5 * pageArea.h) / wholeView.scale;
@@ -252,8 +356,39 @@
     ctx.stroke();
   }
 
+  /** Lasso path, eraser ring and the selection being dragged; drawn in every view. */
+  const toolOverlay = $derived.by(() => {
+    const path = lassoPath, t = tool, h = hover, r = eraserRadius, d = drag;
+    const moving = d ? prepared.filter((p) => liveSelection.includes(p.id)) : [];
+    return (ctx: CanvasRenderingContext2D, v: ViewTransform) => {
+      if (path.length > 1) {
+        ctx.strokeStyle = "#3b5bab";
+        ctx.lineWidth = 1.5 / v.scale;
+        ctx.setLineDash([5 / v.scale, 4 / v.scale]);
+        ctx.beginPath();
+        ctx.moveTo(path[0]!.x, path[0]!.y);
+        for (const p of path) ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (t === "eraser" && h) {
+        ctx.strokeStyle = "#6b7280";
+        ctx.lineWidth = 1.5 / v.scale;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (d) {
+        ctx.save();
+        ctx.translate(d.dx, d.dy);
+        for (const p of moving) paintPrepared(ctx, p);
+        ctx.restore();
+      }
+    };
+  });
+
   const overviewOverlay = $derived.by(() => {
-    const b = box, h = hover;
+    const b = box, h = hover, extra = toolOverlay;
     return (ctx: CanvasRenderingContext2D, v: ViewTransform) => {
       ctx.strokeStyle = "#d6453d";
       ctx.lineWidth = 2 / v.scale;
@@ -264,40 +399,57 @@
         ctx.arc(h.x, h.y, 3 / v.scale, 0, Math.PI * 2);
         ctx.fill();
       }
+      extra(ctx, v);
     };
   });
 
   const boxOverlay = $derived.by(() => {
-    const b = box, h = hover;
+    const b = box, h = hover, t = tool, extra = toolOverlay;
     return (ctx: CanvasRenderingContext2D, v: ViewTransform) => {
       ctx.fillStyle = "rgba(214, 69, 61, 0.06)";
       ctx.fillRect(b.x + 0.75 * b.w, b.y, 0.25 * b.w, b.h);
-      if (h) crosshair(ctx, v, h);
+      if (h && t !== "eraser") crosshair(ctx, v, h);
+      extra(ctx, v);
     };
   });
 
   const wholeOverlay = $derived.by(() => {
-    const h = hover;
+    const h = hover, t = tool, extra = toolOverlay;
     return (ctx: CanvasRenderingContext2D, v: ViewTransform) => {
-      if (h) crosshair(ctx, v, h);
+      if (h && t !== "eraser") crosshair(ctx, v, h);
+      extra(ctx, v);
     };
   });
 </script>
 
 <div class="notebook" onwheel={onWheel}>
   {#if mode === "zoom"}
-    <PageView {prepared} version={docVersion} view={layout.overview} {live} overlay={overviewOverlay} />
-    <PageView {prepared} version={docVersion} view={layout.box} {live} overlay={boxOverlay} frame />
-    <Hud {date} pen={activePen} tool="pen" zoom={box.zoom} selected={0} />
+    <PageView {prepared} version={docVersion} view={layout.overview} {live} {fade} selection={selectionBox} overlay={overviewOverlay} />
+    <PageView {prepared} version={docVersion} view={layout.box} {live} {fade} selection={selectionBox} overlay={boxOverlay} frame />
+    <Hud {date} pen={activePen} {tool} zoom={box.zoom} selected={liveSelection.length} />
     <div class="surface zoom" bind:this={surface}></div>
   {:else}
     <header class="toolbar" style:height="{TOOLBAR_H}px">
       <span class="date">{date}</span>
       <span class="spacer"></span>
-      <button onclick={() => run({ kind: "toggleMode" })} title="M">Zoom box</button>
-      <button onclick={() => run({ kind: "penLab" })} title="P">Pen Lab</button>
+      <PenBar
+        {presets}
+        activeId={activePenId}
+        {tool}
+        canUndo={docVersion >= 0 && doc.canUndo()}
+        canRedo={docVersion >= 0 && doc.canRedo()}
+        onpen={(id) => {
+          selectPen(id);
+          setTool("pen");
+        }}
+        ontool={setTool}
+        onundo={() => run({ kind: "undo" })}
+        onredo={() => run({ kind: "redo" })}
+        onmode={() => run({ kind: "toggleMode" })}
+        onlab={() => run({ kind: "penLab" })}
+      />
     </header>
-    <PageView {prepared} version={docVersion} view={wholeView} {live} overlay={wholeOverlay} />
+    <PageView {prepared} version={docVersion} view={wholeView} {live} {fade} selection={selectionBox} overlay={wholeOverlay} />
     <div class="surface whole" style:top="{TOOLBAR_H}px" bind:this={surface}></div>
   {/if}
 
