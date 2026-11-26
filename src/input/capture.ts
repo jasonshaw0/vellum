@@ -33,6 +33,12 @@ export function attachPenCapture(
   };
   const move = (e: PointerEvent) => {
     if (e.pointerId !== active) return;
+    if (e.buttons === 0) {
+      // The pen lifted without us seeing pointerup (e.g. focus was stolen).
+      active = null;
+      h.onEnd();
+      return;
+    }
     const coalesced = e.getCoalescedEvents?.() ?? [];
     const predicted = e.getPredictedEvents?.() ?? [];
     h.onMove((coalesced.length ? coalesced : [e]).map(sample), predicted.map(sample));
@@ -47,6 +53,11 @@ export function attachPenCapture(
     active = null;
     h.onCancel();
   };
+  const lost = (e: PointerEvent) => {
+    if (e.pointerId !== active) return;
+    active = null;
+    h.onEnd();
+  };
   const noMenu = (e: Event) => e.preventDefault();
 
   const prevTouchAction = el.style.touchAction;
@@ -55,6 +66,7 @@ export function attachPenCapture(
   el.addEventListener("pointermove", move);
   el.addEventListener("pointerup", up);
   el.addEventListener("pointercancel", cancel);
+  el.addEventListener("lostpointercapture", lost);
   el.addEventListener("contextmenu", noMenu);
 
   return () => {
@@ -63,6 +75,7 @@ export function attachPenCapture(
     el.removeEventListener("pointermove", move);
     el.removeEventListener("pointerup", up);
     el.removeEventListener("pointercancel", cancel);
+    el.removeEventListener("lostpointercapture", lost);
     el.removeEventListener("contextmenu", noMenu);
   };
 }

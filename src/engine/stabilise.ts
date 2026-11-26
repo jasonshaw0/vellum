@@ -104,7 +104,11 @@ function pulledString(raw: RawSample[], length: number): RawSample[] {
   return out;
 }
 
-function spring(raw: RawSample[], mass: number, drag: number): RawSample[] {
+/** Below this the spring barely loses energy and the ink keeps oscillating. */
+export const MIN_SPRING_DRAG = 0.05;
+
+function spring(raw: RawSample[], mass: number, dragIn: number): RawSample[] {
+  const drag = Math.max(MIN_SPRING_DRAG, dragIn);
   const first = raw[0]!;
   let x = first.x, y = first.y, vx = 0, vy = 0;
   return raw.map((s) => {

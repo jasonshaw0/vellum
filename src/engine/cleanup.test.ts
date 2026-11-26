@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanup, fitCurves, rdp, type Bezier } from "./cleanup";
 import { distanceToPolyline, line, wave } from "./testing/synth";
+import type { RawSample } from "./types";
 
 function sampleBezier(b: Bezier, n = 200) {
   const out: { x: number; y: number }[] = [];
@@ -60,5 +61,31 @@ describe("cleanup", () => {
     const one = raw.slice(0, 1), two = raw.slice(0, 2);
     expect(cleanup(one, 1, 3)).toEqual(one);
     expect(cleanup(two, 1, 3)).toEqual(two);
+  });
+});
+
+function uTurn(r: number): RawSample[] {
+  const raw: RawSample[] = [];
+  let t = 0;
+  for (let x = 100; x <= 150; x += 1) raw.push({ x, y: 100, p: 0.5, t: (t += 4) });
+  for (let k = 1; k < 20; k++) {
+    const a = -Math.PI / 2 + (k / 20) * Math.PI;
+    raw.push({ x: 150 + r * Math.cos(a), y: 100 + r + r * Math.sin(a), p: 0.5, t: (t += 4) });
+  }
+  for (let x = 150; x >= 100; x -= 1) raw.push({ x, y: 100 + 2 * r, p: 0.5, t: (t += 4) });
+  return raw;
+}
+
+describe("cleanup at hairpin turns", () => {
+  it("fitCurves never returns crossed handles", () => {
+    for (const r of [1.5, 4]) {
+      for (const c of fitCurves(rdp(uTurn(r), 2.25), 9)) {
+        const cx = c.p3.x - c.p0.x, cy = c.p3.y - c.p0.y;
+        const len2 = cx * cx + cy * cy;
+        if (len2 < 1e-9) continue;
+        const proj = (p: { x: number; y: number }) => ((p.x - c.p0.x) * cx + (p.y - c.p0.y) * cy) / len2;
+        expect(proj(c.p1)).toBeLessThanOrEqual(proj(c.p2) + 1e-9);
+      }
+    }
   });
 });

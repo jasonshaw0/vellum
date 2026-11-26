@@ -63,3 +63,17 @@ describe("createPresetStore", () => {
     expect(store.get(mine.id)).toBeUndefined();
   });
 });
+
+describe("parsePresets with hostile stabiliser kinds", () => {
+  for (const kind of ["toString", "constructor", "__proto__", "hasOwnProperty"]) {
+    it(`falls back to the built-in method for kind "${kind}"`, () => {
+      const [p] = parsePresets([{ renderer: "outline", stabiliser: { method: { kind } } }]);
+      expect(p!.stabiliser.method).toEqual(BUILTINS[0]!.stabiliser.method);
+    });
+  }
+
+  it("clamps spring drag above zero so the ink settles", () => {
+    const [p] = parsePresets([{ renderer: "outline", stabiliser: { method: { kind: "spring", mass: 6, drag: 0 } } }]);
+    expect(p!.stabiliser.method).toEqual({ kind: "spring", mass: 6, drag: 0.05 });
+  });
+});

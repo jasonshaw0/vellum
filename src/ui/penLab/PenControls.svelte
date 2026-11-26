@@ -93,7 +93,7 @@
     {:else if method.kind === "spring"}
       <Slider label="Mass" value={method.mass} min={1} max={20} step={0.5} disabled={locked}
         onchange={(v) => edit((p) => { if (p.stabiliser.method.kind === "spring") p.stabiliser.method.mass = v; })} />
-      <Slider label="Drag" value={method.drag} min={0} max={1} step={0.01} disabled={locked}
+      <Slider label="Drag" value={method.drag} min={0.05} max={1} step={0.01} disabled={locked}
         onchange={(v) => edit((p) => { if (p.stabiliser.method.kind === "spring") p.stabiliser.method.drag = v; })} />
     {/if}
     <label class="check">

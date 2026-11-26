@@ -48,10 +48,9 @@ const SPEED_ALPHA = 0.2;
 export function computeWidths(pts: RawSample[], size: number, cfg: PressureConfig): StrokePoint[] {
   let speed = 0;
   return pts.map((q, i) => {
-    if (i > 0) {
-      const prev = pts[i - 1]!;
-      speed += SPEED_ALPHA * (dist(prev, q) / Math.max(1, q.t - prev.t) - speed);
-    }
+    const prev = pts[i - 1];
+    // Points sharing a timestamp (catch-up tail, duplicate reports) carry no speed information.
+    if (prev && q.t > prev.t) speed += SPEED_ALPHA * (dist(prev, q) / (q.t - prev.t) - speed);
     const pressureW = cfg.minWidthRatio + (1 - cfg.minWidthRatio) * applyCurve(q.p, cfg.curve);
     const speedF = 1 - cfg.speedInfluence * clamp(speed / SPEED_REF, 0, 1);
     return { ...q, w: clamp(size * pressureW * speedF, 0.05 * size, 2 * size) };

@@ -31,7 +31,10 @@ export function outline(input: StrokePoint[], cap: "round" | "flat"): Polygon[] 
   const pts = dedupe(input);
   if (pts.length === 0) return [];
   if (pts.length === 1) return [circle(pts[0]!, Math.max(pts[0]!.w / 2, 0.5))];
-  return splitAtSharpTurns(pts).map((run) => outlineRun(run, cap));
+  // Only the real stroke ends get the pen's cap; joins at sharp turns are always round,
+  // otherwise flat caps leave a notch on the outside of every reversal.
+  const runs = splitAtSharpTurns(pts);
+  return runs.map((run, i) => outlineRun(run, i === 0 ? cap : "round", i === runs.length - 1 ? cap : "round"));
 }
 
 function circle(c: Vec, r: number): Polygon {
@@ -67,7 +70,7 @@ function unitNormal(from: Vec, to: Vec): Vec {
   return { x: -dy / l, y: dx / l };
 }
 
-function outlineRun(run: StrokePoint[], cap: "round" | "flat"): Polygon {
+function outlineRun(run: StrokePoint[], startCap: "round" | "flat", endCap: "round" | "flat"): Polygon {
   const n = run.length;
   const normals: Vec[] = run.map((_, i) => {
     const prev = run[Math.max(0, i - 1)]!;
@@ -85,9 +88,9 @@ function outlineRun(run: StrokePoint[], cap: "round" | "flat"): Polygon {
   }
 
   const poly: Polygon = [...left];
-  if (cap === "round") poly.push(...capArc(run[n - 1]!, normals[n - 1]!));
+  if (endCap === "round") poly.push(...capArc(run[n - 1]!, normals[n - 1]!));
   for (let i = n - 1; i >= 0; i--) poly.push(right[2 * i]!, right[2 * i + 1]!);
-  if (cap === "round") poly.push(...capArc(run[0]!, { x: -normals[0]!.x, y: -normals[0]!.y }));
+  if (startCap === "round") poly.push(...capArc(run[0]!, { x: -normals[0]!.x, y: -normals[0]!.y }));
   return poly;
 }
 

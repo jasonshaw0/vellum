@@ -81,22 +81,23 @@ const MAX_REPARAM = 4;
 function fitCubic(d: Vec[], first: number, last: number, tHat1: Vec, tHat2: Vec, errSq: number, out: Bezier[]): void {
   if (last - first === 1) {
     const third = dist(d[first]!, d[last]!) / 3;
-    out.push({ p0: d[first]!, p1: add(d[first]!, scale(tHat1, third)), p2: add(d[last]!, scale(tHat2, third)), p3: d[last]! });
+    const bez = { p0: d[first]!, p1: add(d[first]!, scale(tHat1, third)), p2: add(d[last]!, scale(tHat2, third)), p3: d[last]! };
+    out.push(handlesCross(bez) ? straight(d[first]!, d[last]!) : bez);
     return;
   }
   let u = chordLengthParameterize(d, first, last);
   let bez = generateBezier(d, first, last, u, tHat1, tHat2);
   let { maxErr, split } = computeMaxError(d, first, last, bez, u);
-  if (maxErr < errSq) {
+  if (maxErr < errSq && !handlesCross(bez)) {
     out.push(bez);
     return;
   }
-  if (maxErr < errSq * 4) {
+  if (maxErr < errSq * 4 && !handlesCross(bez)) {
     for (let i = 0; i < MAX_REPARAM; i++) {
       u = reparameterize(d, first, u, bez);
       bez = generateBezier(d, first, last, u, tHat1, tHat2);
       ({ maxErr, split } = computeMaxError(d, first, last, bez, u));
-      if (maxErr < errSq) {
+      if (maxErr < errSq && !handlesCross(bez)) {
         out.push(bez);
         return;
       }
@@ -106,6 +107,18 @@ function fitCubic(d: Vec[], first: number, last: number, tHat1: Vec, tHat2: Vec,
   if (center.x === 0 && center.y === 0) center = normalize(sub(d[split - 1]!, d[split]!));
   fitCubic(d, first, split, tHat1, center, errSq, out);
   fitCubic(d, split, last, scale(center, -1), tHat2, errSq, out);
+}
+
+/** Handles that pass each other along the chord make the curve loop back on itself. */
+function handlesCross(b: Bezier): boolean {
+  const chord = sub(b.p3, b.p0);
+  const len2 = dot(chord, chord);
+  if (len2 < 1e-12) return false;
+  return dot(sub(b.p1, b.p0), chord) / len2 > dot(sub(b.p2, b.p0), chord) / len2 + 1e-9;
+}
+
+function straight(a: Vec, b: Vec): Bezier {
+  return { p0: a, p1: add(a, scale(sub(b, a), 1 / 3)), p2: add(a, scale(sub(b, a), 2 / 3)), p3: b };
 }
 
 function chordLengthParameterize(d: Vec[], first: number, last: number): number[] {

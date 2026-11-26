@@ -76,3 +76,12 @@ describe("oneEuro", () => {
     expect(spread / mean).toBeLessThan(0.02);
   });
 });
+
+describe("spring", () => {
+  it("treats drag 0 like the minimum drag, so it cannot oscillate forever", () => {
+    const raw = line([0, 0], [300, 0], 150, { jitter: 1, seed: 3 });
+    const zero = stabilise(raw, { method: { kind: "spring", mass: 6, drag: 0 }, catchUp: false });
+    const min = stabilise(raw, { method: { kind: "spring", mass: 6, drag: 0.05 }, catchUp: false });
+    expect(zero).toEqual(min);
+  });
+});

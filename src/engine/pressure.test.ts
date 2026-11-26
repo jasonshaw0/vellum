@@ -51,3 +51,21 @@ describe("smoothPressure", () => {
     expect(Math.max(...ps) - Math.min(...ps)).toBeLessThan(0.5);
   });
 });
+
+describe("computeWidths speed", () => {
+  it("responds to speeds well above SPEED_REF on densely resampled points", () => {
+    // 1-unit spacing at 8 units/ms, like the pipeline's resampled centreline.
+    const fast = line([0, 0], [400, 0], 401, { p: 0.5, dtMs: 0.125 });
+    const ws = computeWidths(fast, 4, cfg({ minWidthRatio: 1, speedInfluence: 1 })).slice(50).map((q) => q.w);
+    expect(Math.max(...ws)).toBeLessThan(0.3 * 4);
+  });
+
+  it("ignores points that share a timestamp (catch-up tail)", () => {
+    const slow = line([0, 0], [50, 0], 51, { p: 0.5, dtMs: 20 });
+    const last = slow[slow.length - 1]!;
+    const tail = Array.from({ length: 10 }, (_, i) => ({ ...last, x: last.x + i + 1 }));
+    const ws = computeWidths([...slow, ...tail], 4, cfg({ minWidthRatio: 1, speedInfluence: 1 }));
+    const before = ws[50]!.w;
+    for (const q of ws.slice(51)) expect(q.w).toBeGreaterThan(before - 1e-9);
+  });
+});

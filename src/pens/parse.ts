@@ -1,7 +1,7 @@
 // Turns untrusted JSON (localStorage today, pens.json later) into valid presets.
 // Never throws: anything unusable is dropped or replaced by the built-in default.
 import type { Curve } from "../engine/pressure";
-import type { StabiliserMethod } from "../engine/stabilise";
+import { MIN_SPRING_DRAG, type StabiliserMethod } from "../engine/stabilise";
 import { clamp } from "../engine/vec";
 import { BUILTINS } from "./builtins";
 import type { PenPreset, RendererKind } from "./types";
@@ -28,7 +28,7 @@ function num(v: unknown, fallback: number, lo: number, hi: number): number {
 function parseMethod(v: unknown, fallback: StabiliserMethod): StabiliserMethod {
   const o = obj(v);
   const kind = o.kind;
-  if (typeof kind !== "string" || !(kind in DEFAULT_METHODS)) return fallback;
+  if (typeof kind !== "string" || !Object.hasOwn(DEFAULT_METHODS, kind)) return fallback;
   const base = (fallback.kind === kind ? fallback : DEFAULT_METHODS[kind as MethodKind]) as unknown as Record<string, number>;
   switch (kind as MethodKind) {
     case "none":
@@ -40,7 +40,9 @@ function parseMethod(v: unknown, fallback: StabiliserMethod): StabiliserMethod {
     case "pulledString":
       return { kind: "pulledString", length: num(o.length, base.length!, 0, 30) };
     case "spring":
-      return { kind: "spring", mass: num(o.mass, base.mass!, 1, 20), drag: num(o.drag, base.drag!, 0, 1) };
+      return { kind: "spring", mass: num(o.mass, base.mass!, 1, 20), drag: num(o.drag, base.drag!, MIN_SPRING_DRAG, 1) };
+    default:
+      return fallback;
   }
 }
 
