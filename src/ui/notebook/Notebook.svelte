@@ -19,6 +19,7 @@
   import { ERASER, LASSO, marginList, pushRecentColor, slotId, syncPinned, type ToolId } from "../../tools/tray";
   import type { ToolSettings } from "../../settings/types";
   import { followScroll, inRect, isTap, pageView, screenLayout, stripView } from "../../view/strip";
+  import { camView, clampCam, panBy, wheelZoomFactor, zoomAt, type PageCam } from "../../view/pageZoom";
   import { advance, afterStroke, boxAtTap, createBox, moveBox, newLine, onLine, resizeBox, setLines, type BoxEnv, type ZoomBox } from "../../view/zoomBox";
   import PenLab from "../penLab/PenLab.svelte";
   import Settings from "../settings/Settings.svelte";
@@ -38,6 +39,7 @@
     pens: "pcnotes.pens",
     pen: "pcnotes.notebook.pen",
     mode: "pcnotes.view.mode",
+    pageZoom: "pcnotes.view.pageZoom",
     page: (d: string) => `pcnotes.page.${d}`,
     box: (d: string) => `pcnotes.view.box.${d}`,
   };
@@ -118,6 +120,9 @@
   const spacing = $derived(settings.current.paper.spacing);
   let mode: Mode = $state(load(KEYS.mode) === "whole" ? "whole" : "zoom");
   let scrollY = $state(0);
+  /** Whole-page mode: free zoom (1 = page fits the column) and sideways scroll, in page units. */
+  let pageZoom = $state(Number(load(KEYS.pageZoom)) || 1);
+  let scrollX = $state(0);
 
   /** The strip layout; it also sizes the box in whole mode, so the box keeps its shape. */
   const stripLayout = $derived(screenLayout({ x: 0, y: 0, w: vw, h: vh }, "zoom", writing.stripHeight));
@@ -147,6 +152,9 @@
   $effect(() => {
     save(KEYS.mode, mode);
   });
+  $effect(() => {
+    save(KEYS.pageZoom, String(pageZoom));
+  });
 
   // Re-size the box when the window, strip height or line spacing change, keeping its line and x.
   let sizedFor: BoxEnv | null = null;
@@ -158,8 +166,23 @@
     box = resizeBox(untrack(() => box), e, prev.spacing);
   });
 
-  /** The page at normal size, in the page area. */
-  const pageT: ViewTransform = $derived(pageView(layout.pageArea, scrollY));
+  const cam: PageCam = $derived({ zoom: pageZoom, x: scrollX, y: scrollY });
+  function setCam(c: PageCam) {
+    pageZoom = c.zoom;
+    scrollX = c.x;
+    scrollY = c.y;
+  }
+  /** The page in the page area: at normal size in zoom mode, freely zoomed in whole mode. */
+  const pageT: ViewTransform = $derived(mode === "whole" ? camView(layout.pageArea, cam) : pageView(layout.pageArea, scrollY));
+
+  // Whole mode: keep the zoomed page in range when the window or mode changes.
+  $effect(() => {
+    if (mode !== "whole") return;
+    const area = layout.pageArea;
+    const c = untrack(() => cam);
+    const k = clampCam(area, c);
+    if (k.zoom !== c.zoom || k.x !== c.x || k.y !== c.y) setCam(k);
+  });
   /** The magnified strip (zoom mode). */
   const stripT: ViewTransform = $derived(stripView(stripLayout.strip!, box));
   /** Where pen input lands on the page. */
@@ -224,7 +247,7 @@
   /** Alt held: the pen drags the page instead of using the tool. */
   let panHeld = $state(false);
   /** Where a pan started, in screen pixels, with the view it started from. */
-  let pan: { screen: Vec; scale: number; box: ZoomBox; scrollY: number } | null = $state.raw(null);
+  let pan: { screen: Vec; scale: number; box: ZoomBox; cam: PageCam } | null = $state.raw(null);
 
   // Drop ids that no longer exist (after undo, erase...).
   const liveSelection = $derived.by(() => {
@@ -347,7 +370,7 @@
     toolsOpen = false;
     if (t === "pan") {
       const v = input.view();
-      pan = { screen: pageToScreen(v, s), scale: v.scale, box, scrollY };
+      pan = { screen: pageToScreen(v, s), scale: v.scale, box, cam };
     } else if (t === "pen") {
       current = { raw: [s], pen: structuredClone($state.snapshot(activePen)) as PenPreset, seed: doc.strokes.length + 1 };
       live = prepareStroke(current, false);
@@ -373,7 +396,7 @@
       const dx = (p.x - pan.screen.x) / pan.scale;
       const dy = (p.y - pan.screen.y) / pan.scale;
       if (mode === "zoom") box = moveBox(pan.box, -dx, -dy, env);
-      else scrollY = Math.max(0, pan.scrollY - dy);
+      else setCam(clampCam(layout.pageArea, { ...pan.cam, x: pan.cam.x - dx, y: pan.cam.y - dy }));
     } else if (t === "pen") {
       if (!current) return;
       current.raw.push(...samples);
@@ -555,7 +578,11 @@
       case "zoomIn":
       case "zoomOut":
         if (mode === "zoom") box = setLines(box, box.lines + (a === "zoomIn" ? -0.2 : 0.2), env);
-        return mode === "zoom";
+        else {
+          const area = layout.pageArea;
+          setCam(zoomAt(area, cam, a === "zoomIn" ? 1.25 : 0.8, { x: area.x + area.w / 2, y: area.y + area.h / 2 }));
+        }
+        return true;
       case "moveLeft":
       case "moveRight":
       case "moveUp":
@@ -563,7 +590,7 @@
         const dx = a === "moveLeft" ? -0.3 : a === "moveRight" ? 0.3 : 0;
         const dy = a === "moveUp" ? -1 : a === "moveDown" ? 1 : 0;
         if (mode === "zoom") box = moveBox(box, dx * box.w, dy * spacing, env);
-        else scrollY = Math.max(0, scrollY + dy * spacing * 2);
+        else setCam(panBy(layout.pageArea, cam, dx * layout.pageArea.w, dy * spacing * 2 * pageT.scale));
         return true;
       }
       default:
@@ -596,8 +623,22 @@
   }
 
   function onWheel(e: WheelEvent) {
+    // Ctrl+wheel is also what a touchpad pinch sends: never let the webview zoom the whole UI.
+    if (e.ctrlKey) e.preventDefault();
     if (overlayOpen) return;
-    if (mode === "whole") scrollY = Math.max(0, scrollY + e.deltaY / pageT.scale);
+    const factor = e.ctrlKey ? wheelZoomFactor(e.deltaY, e.deltaMode) : 1;
+    if (mode === "whole") {
+      const area = layout.pageArea;
+      if (e.ctrlKey) setCam(zoomAt(area, cam, factor, { x: e.clientX, y: e.clientY }));
+      else {
+        const px = e.deltaMode === 0 ? 1 : 40;
+        // Shift turns a mouse wheel sideways; a touchpad sends deltaX itself.
+        const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
+        const dy = e.shiftKey && !e.deltaX ? 0 : e.deltaY;
+        setCam(panBy(area, cam, dx * px, dy * px));
+      }
+      e.preventDefault();
+    } else if (e.ctrlKey) box = setLines(box, box.lines / factor, env);
     else box = moveBox(box, 0, Math.sign(e.deltaY) * spacing, env);
   }
 
@@ -611,6 +652,8 @@
       if (document.visibilityState === "hidden") flush();
     };
     window.addEventListener("resize", onResize);
+    // Not passive: Ctrl+wheel / pinch must be able to cancel the webview's own zoom.
+    window.addEventListener("wheel", onWheel, { passive: false });
     const onKeyUp = (e: KeyboardEvent) => {
       if (!keys.pan.some((b) => matches(b, keyInput(e)))) return;
       panHeld = false;
@@ -625,6 +668,7 @@
     document.addEventListener("visibilitychange", onHidden);
     return () => {
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
@@ -716,7 +760,7 @@
   });
 </script>
 
-<div class="notebook" onwheel={onWheel}>
+<div class="notebook">
   {#if mode === "zoom"}
     <PageView paper={settings.current.paper} {prepared} version={docVersion} view={pageT} {live} {fade} selection={selectionBox} overlay={pageOverlay} />
     <PageView paper={settings.current.paper} {prepared} version={docVersion} view={stripT} {live} {fade} selection={selectionBox} overlay={stripOverlay} frame />
