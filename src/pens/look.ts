@@ -19,7 +19,7 @@ export function lookOf(p: PenPreset): PenLook {
     case "stamp":
       return "pencil";
     case "marker":
-      return p.blend === "multiply" ? "highlighter" : "marker";
+      return p.layer === "under" ? "highlighter" : "marker";
     default:
       return "ballpoint";
   }

@@ -22,9 +22,9 @@ describe("built-in presets", () => {
 describe("parsePresets", () => {
   it("fills missing fields from the matching built-in and clamps values", () => {
     const [p] = parsePresets([{ renderer: "outline", size: 999 }]);
-    const ballpoint = BUILTINS.find((b) => b.name === "Ballpoint")!;
+    const outline = BUILTINS.find((b) => b.renderer === "outline")!;
     expect(p!.size).toBe(100);
-    expect(p!.stabiliser).toEqual(ballpoint.stabiliser);
+    expect(p!.stabiliser).toEqual(outline.stabiliser);
     expect(p!.builtin).toBe(false);
   });
 
@@ -70,7 +70,7 @@ describe("parsePresets with hostile stabiliser kinds", () => {
   for (const kind of ["toString", "constructor", "__proto__", "hasOwnProperty"]) {
     it(`falls back to the built-in method for kind "${kind}"`, () => {
       const [p] = parsePresets([{ renderer: "outline", stabiliser: { method: { kind } } }]);
-      expect(p!.stabiliser.method).toEqual(BUILTINS[0]!.stabiliser.method);
+      expect(p!.stabiliser.method).toEqual(BUILTINS.find((b) => b.renderer === "outline")!.stabiliser.method);
     });
   }
 
@@ -80,13 +80,22 @@ describe("parsePresets with hostile stabiliser kinds", () => {
   });
 
   it("derives a look for every built-in", () => {
-    expect(BUILTINS.map(lookOf)).toEqual(["ballpoint", "fineliner", "fountain", "brush", "pencil", "marker", "highlighter"]);
+    expect(BUILTINS.map(lookOf)).toEqual(["fountain", "fineliner", "brush", "pencil", "highlighter", "ballpoint", "marker"]);
   });
   it("derives a look for old user pens from the renderer", () => {
     const copy = (id: string, over: Partial<PenPreset>) => ({ ...BUILTINS[0]!, look: undefined, id: "user:x", builtin: false, ...over });
     expect(lookOf(copy("", { renderer: "nib" }))).toBe("fountain");
-    expect(lookOf(copy("", { renderer: "marker", blend: "multiply" }))).toBe("highlighter");
+    expect(lookOf(copy("", { renderer: "marker", layer: "under" }))).toBe("highlighter");
     expect(lookOf(copy("", { renderer: "stamp", look: "brush" }))).toBe("brush");
+  });
+  it("reads pens from before named inks: hex to the nearest ink, multiply to the under layer", () => {
+    const [a, b] = parsePresets([
+      { renderer: "outline", color: "#1b2a4a" },
+      { renderer: "marker", color: "#123456", blend: "multiply" },
+    ]);
+    expect(a!.ink).toBe("navy");
+    expect(b!.ink).toBe("#123456");
+    expect(b!.layer).toBe("under");
   });
   it("parses look and drops an unknown one", () => {
     const [a, b] = parsePresets([{ ...BUILTINS[0], look: "pencil" }, { ...BUILTINS[0], look: "crayon" }]);

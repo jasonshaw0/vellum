@@ -1,24 +1,29 @@
-// Turns untrusted JSON (localStorage) into valid settings. Never throws:
-// every field falls back to its default on its own.
+// Turns untrusted JSON (settings.json) into valid settings. Never throws: every field
+// falls back to its default on its own. Version 1 files (before the tool case) keep their
+// paper, writing, keys and theme; their pinned tools are dropped for the seven slots.
+import { isPaperSize } from "../doc/sheets";
 import { clamp } from "../engine/vec";
+import { parseInk } from "../ink/inks";
 import { ACTION_IDS, MAX_BINDINGS } from "../keys/actions";
 import { parseBinding, sameBinding, type Binding, type KeyBindings } from "../keys/binding";
-import { DEFAULT_SETTINGS, LIMITS } from "./defaults";
-import type { PaperPattern, Settings } from "./types";
+import { DEFAULT_SETTINGS, LIMITS, MAX_CUSTOM_INKS, WIDTH_MM, WRITING_KINDS } from "./defaults";
+import type { PaperPattern, Settings, SlotSettings, ToolKind, WritingKind } from "./types";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 const obj = (v: unknown): Obj => (isObj(v) ? v : {});
 
 const PATTERNS: PaperPattern[] = ["blank", "ruled", "grid", "dots"];
+const TOOL_KINDS: ToolKind[] = [...WRITING_KINDS, "eraser", "lasso"];
 const COLOR = /^#[0-9a-f]{6}$/i;
-const MAX_RECENT = 8;
+/** Page units before the 1120-wide page (version 1 spacing). */
+const LEGACY_SCALE = 0.7;
 
 function num(v: unknown, fallback: number, [lo, hi]: readonly [number, number]): number {
   return typeof v === "number" && Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
 }
 const bool = (v: unknown, fallback: boolean): boolean => (typeof v === "boolean" ? v : fallback);
-const color = (v: unknown, fallback: string): string => (typeof v === "string" && COLOR.test(v) ? v : fallback);
+const colorOrAuto = (v: unknown, fallback: string): string => (v === "auto" ? "auto" : typeof v === "string" && COLOR.test(v) ? v.toLowerCase() : fallback);
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : []);
 
 function parseKeys(v: unknown): KeyBindings {
@@ -40,22 +45,38 @@ function parseKeys(v: unknown): KeyBindings {
   return keys;
 }
 
+function parseSlot(kind: WritingKind, v: unknown): SlotSettings {
+  const d = DEFAULT_SETTINGS.tools.slots[kind];
+  const o = obj(v);
+  const r = WIDTH_MM[kind];
+  return {
+    preset: typeof o.preset === "string" && o.preset ? o.preset : d.preset,
+    ink: parseInk(o.ink) ?? d.ink,
+    mm: num(o.mm, d.mm, [r.min, r.max]),
+  };
+}
+
 export function parseSettings(json: unknown): Settings {
   const d = DEFAULT_SETTINGS;
   const root = obj(json);
+  const v1 = root.version !== 2;
   const p = obj(root.paper);
   const w = obj(root.writing);
   const t = obj(root.tools);
   const a = obj(root.appearance);
+  const slots = obj(t.slots);
+  const legacyPitch = typeof p.spacing === "number" ? Math.round(p.spacing * LEGACY_SCALE) : undefined;
   return {
-    version: 1,
+    version: 2,
     paper: {
       pattern: PATTERNS.includes(p.pattern as PaperPattern) ? (p.pattern as PaperPattern) : d.paper.pattern,
-      paperColor: color(p.paperColor, d.paper.paperColor),
-      lineColor: color(p.lineColor, d.paper.lineColor),
+      // Version 1 colours were for the old fixed-white paper; follow the theme instead.
+      paperColor: v1 ? "auto" : colorOrAuto(p.paperColor, d.paper.paperColor),
+      lineColor: v1 ? "auto" : colorOrAuto(p.lineColor, d.paper.lineColor),
       lineStrength: num(p.lineStrength, d.paper.lineStrength, LIMITS.lineStrength),
-      spacing: num(p.spacing, d.paper.spacing, LIMITS.spacing),
-      marginLine: bool(p.marginLine, d.paper.marginLine),
+      pitch: num(v1 ? legacyPitch : p.pitch, d.paper.pitch, LIMITS.pitch),
+      marginLine: v1 ? d.paper.marginLine : bool(p.marginLine, d.paper.marginLine),
+      size: isPaperSize(p.size) ? p.size : d.paper.size,
     },
     writing: {
       stripLines: num(w.stripLines, d.writing.stripLines, LIMITS.stripLines),
@@ -66,15 +87,18 @@ export function parseSettings(json: unknown): Settings {
     },
     keys: parseKeys(root.keys),
     tools: {
-      pinned: strings(t.pinned),
-      known: strings(t.known),
-      eraserRadius: num(t.eraserRadius, d.tools.eraserRadius, LIMITS.eraserRadius),
-      recentColors: strings(t.recentColors).filter((c) => COLOR.test(c)).slice(0, MAX_RECENT),
+      slots: Object.fromEntries(WRITING_KINDS.map((k) => [k, parseSlot(k, slots[k])])) as Record<WritingKind, SlotSettings>,
+      active: TOOL_KINDS.includes(t.active as ToolKind) ? (t.active as ToolKind) : d.tools.active,
+      eraserMm: num(t.eraserMm, d.tools.eraserMm, LIMITS.eraserMm),
+      customInks: strings(t.customInks)
+        .filter((c) => COLOR.test(c))
+        .map((c) => c.toLowerCase())
+        .slice(0, MAX_CUSTOM_INKS),
     },
     appearance: {
       theme: a.theme === "light" || a.theme === "dark" ? a.theme : d.appearance.theme,
-      tuckDelayMs: num(a.tuckDelayMs, d.appearance.tuckDelayMs, LIMITS.tuckDelayMs),
-      showStatus: bool(a.showStatus, d.appearance.showStatus),
+      dock: a.dock === "minimal" ? "minimal" : "case",
+      uiScale: a.uiScale === "auto" || a.uiScale === undefined ? "auto" : num(a.uiScale, 1, LIMITS.uiScale),
     },
   };
 }

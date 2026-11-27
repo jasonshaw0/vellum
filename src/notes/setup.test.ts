@@ -8,7 +8,7 @@ import { PENS, ROOT } from "./paths";
 import { readJsonFile, setupFolder, type LocalData } from "./setup";
 
 const stroke = (id: string): Stroke => ({ id, raw: [{ x: 1, y: 2, p: 0.5, t: 0 }, { x: 3, y: 4, p: 0.5, t: 4 }], pen: BUILTINS[0]!, seed: 1 });
-const dayPage = (id: string) => serializePage({ id, strokes: [stroke(id)] });
+const dayPage = (id: string) => serializePage({ id, size: "infinite", sheets: 1, strokes: [stroke(id)] });
 
 function local(data: Record<string, string>): LocalData & { data: Record<string, string> } {
   return { data, keys: () => Object.keys(data), get: (k) => data[k] ?? null };
@@ -54,7 +54,7 @@ describe("setupFolder never replaces files", () => {
     const s = new MemoryStore();
     await setupFolder(s, ls);
     const path = "courses/imported/pages/day-2026-11-25.json";
-    const newer = serializePage({ id: "day-2026-11-25", strokes: [stroke("a"), stroke("b")] });
+    const newer = serializePage({ id: "day-2026-11-25", size: "infinite", sheets: 1, strokes: [stroke("a"), stroke("b")] });
     await s.write(path, newer);
     s.files.delete(ROOT); // the folder lost vellum.json, so it counts as new again
     await setupFolder(s, ls);

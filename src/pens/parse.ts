@@ -1,8 +1,11 @@
-// Turns untrusted JSON (localStorage today, pens.json later) into valid presets.
+// Turns untrusted JSON (pens.json, a stroke's pen snapshot) into valid presets.
 // Never throws: anything unusable is dropped or replaced by the built-in default.
+// Reads the format before named inks too: "color" (hex) becomes the nearest named ink
+// when one is close, otherwise a custom ink; "blend: multiply" becomes the under layer.
 import type { Curve } from "../engine/pressure";
 import { MIN_SPRING_DRAG, type StabiliserMethod } from "../engine/stabilise";
 import { clamp } from "../engine/vec";
+import { nearestInk, parseInk, type InkRef } from "../ink/inks";
 import { BUILTINS } from "./builtins";
 import { isPenLook } from "./look";
 import type { PenPreset, RendererKind } from "./types";
@@ -52,11 +55,26 @@ function parseCurve(v: unknown, fallback: Curve): Curve {
   return v.map((n: number) => clamp(n, 0, 1)) as Curve;
 }
 
+function parseInkField(v: Obj, fallback: InkRef): InkRef {
+  const ink = parseInk(v.ink);
+  if (ink) return ink;
+  const hex = parseInk(v.color);
+  if (hex) return nearestInk(hex) ?? hex;
+  return fallback;
+}
+
+/** Built-in for a renderer, as the defaults for a preset that lacks a field. */
+function templateFor(renderer: RendererKind, layer: unknown): PenPreset {
+  if (renderer === "marker") return BUILTINS.find((b) => b.id === (layer === "under" ? "builtin:highlighter" : "builtin:marker"))!;
+  return BUILTINS.find((b) => b.renderer === renderer)!;
+}
+
 function parseOne(v: unknown): PenPreset | null {
   if (!isObj(v)) return null;
   const renderer = v.renderer as RendererKind;
   if (!RENDERERS.includes(renderer)) return null;
-  const t = BUILTINS.find((b) => b.renderer === renderer)!;
+  const layer = v.layer === "under" || v.layer === "ink" ? v.layer : v.blend === "multiply" ? "under" : v.blend === "source-over" ? "ink" : undefined;
+  const t = templateFor(renderer, layer);
   const stab = obj(v.stabiliser);
   const pr = obj(v.pressure);
   const tp = obj(v.taper);
@@ -68,7 +86,7 @@ function parseOne(v: unknown): PenPreset | null {
     name: typeof v.name === "string" && v.name.trim() ? v.name : t.name,
     builtin: false,
     renderer,
-    color: typeof v.color === "string" && /^#[0-9a-f]{6}$/i.test(v.color) ? v.color : t.color,
+    ink: parseInkField(v, t.ink),
     size: num(v.size, t.size, 0.5, 100),
     opacity: num(v.opacity, t.opacity, 0.05, 1),
     stabiliser: {
@@ -89,7 +107,7 @@ function parseOne(v: unknown): PenPreset | null {
       jitter: num(st.jitter, t.stamp.jitter, 0, 1),
       grain: num(st.grain, t.stamp.grain, 0, 1),
     },
-    blend: v.blend === "multiply" || v.blend === "source-over" ? v.blend : t.blend,
+    layer: layer ?? t.layer,
     ...(isPenLook(v.look) ? { look: v.look } : {}),
   };
 }

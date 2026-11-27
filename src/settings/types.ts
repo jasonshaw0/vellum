@@ -1,14 +1,21 @@
+import type { PaperSize } from "../doc/sheets";
+import type { InkRef } from "../ink/inks";
 import type { KeyBindings } from "../keys/binding";
 
 export type PaperPattern = "blank" | "ruled" | "grid" | "dots";
 
 export interface PaperSettings {
   pattern: PaperPattern;
-  paperColor: string;
-  lineColor: string;
+  /** "auto" follows the theme (paper token); otherwise a fixed "#rrggbb". */
+  paperColor: "auto" | string;
+  /** "auto" follows the theme (rule token). */
+  lineColor: "auto" | string;
   lineStrength: number;
-  spacing: number;
+  /** Rule spacing in page units (40 ≈ 7.5 mm). */
+  pitch: number;
   marginLine: boolean;
+  /** Paper for new notes. */
+  size: PaperSize;
 }
 
 export interface WritingSettings {
@@ -19,21 +26,38 @@ export interface WritingSettings {
   advanceOnLift: boolean;
 }
 
+/** The five tools that write; eraser and lasso are the sixth and seventh slots. */
+export type WritingKind = "fountain" | "fineliner" | "brush" | "pencil" | "highlighter";
+export type ToolKind = WritingKind | "eraser" | "lasso";
+
+export interface SlotSettings {
+  /** The pen preset that gives this tool its feel (smoothing, pressure, nib...). */
+  preset: string;
+  ink: InkRef;
+  /** Stroke width in millimetres. */
+  mm: number;
+}
+
 export interface ToolSettings {
-  pinned: string[];
-  known: string[];
-  eraserRadius: number;
-  recentColors: string[];
+  slots: Record<WritingKind, SlotSettings>;
+  /** The tool in hand. */
+  active: ToolKind;
+  /** Eraser width in millimetres. */
+  eraserMm: number;
+  /** Custom inks added from the picker, newest first. */
+  customInks: string[];
 }
 
 export interface AppearanceSettings {
   theme: "dark" | "light";
-  tuckDelayMs: number;
-  showStatus: boolean;
+  /** Focus view's toolbar: the leather case or the minimal bar. */
+  dock: "case" | "minimal";
+  /** Size of buttons and panels: "auto" follows the window, or a fixed factor. */
+  uiScale: "auto" | number;
 }
 
 export interface Settings {
-  version: 1;
+  version: 2;
   paper: PaperSettings;
   writing: WritingSettings;
   keys: KeyBindings;

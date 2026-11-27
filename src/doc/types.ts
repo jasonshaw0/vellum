@@ -1,5 +1,6 @@
 import type { RawSample } from "../engine/types";
 import type { PenPreset } from "../pens/types";
+import type { PaperSize } from "./sheets";
 
 /** A stroke keeps what the pen reported plus a copy of the pen it was written with. */
 export interface Stroke {
@@ -9,8 +10,18 @@ export interface Stroke {
   seed: number;
 }
 
-/** A page of a course. `id` is also its file name. */
+/**
+ * A note (a "page" in the library): sheets of one paper size and every stroke on them,
+ * in one coordinate space (see sheets.ts). `id` is also its file name.
+ */
 export interface Page {
   id: string;
+  size: PaperSize;
+  /** Sheets in the note; trailing empty ones are trimmed when it is opened. */
+  sheets: number;
   strokes: Stroke[];
+}
+
+export function emptyPage(id: string, size: PaperSize = "a4"): Page {
+  return { id, size, sheets: 1, strokes: [] };
 }

@@ -1,5 +1,6 @@
 // The zoom box: the part of the page the strip shows and the pen writes into.
-// It always has the strip's shape, so the strip maps onto it uniformly.
+// It always has the strip's shape, so the strip maps onto it uniformly. It stays on one
+// sheet: between its first rule and its last (sheets.ts), and on the page sideways.
 import { PAGE_WIDTH } from "../engine/constants";
 import type { Vec } from "../engine/types";
 
@@ -17,6 +18,10 @@ export interface BoxEnv {
   aspect: number;
   /** Line spacing in page units. */
   spacing: number;
+  /** y of rule 0 on the current sheet (the bottom of its header band). Default 0. */
+  top?: number;
+  /** The last rule the box may write on (Infinity, the default, for endless paper). */
+  last?: number;
 }
 
 export const MIN_LINES = 1.2;
@@ -25,6 +30,8 @@ export const MAX_LINES = 3;
 export const BASELINE = 0.75;
 
 const clampLines = (lines: number) => Math.min(MAX_LINES, Math.max(MIN_LINES, lines));
+const topOf = (env: BoxEnv) => env.top ?? 0;
+const lastOf = (env: BoxEnv) => env.last ?? Infinity;
 
 function sized(lines: number, env: BoxEnv): { w: number; h: number } {
   let h = lines * env.spacing;
@@ -36,22 +43,25 @@ function sized(lines: number, env: BoxEnv): { w: number; h: number } {
   return { w, h };
 }
 
-/** Keeps the box on the page sideways and its writing line at line 1 or below. */
+/** Keeps the box on the page sideways and its writing line between the sheet's first and last rule. */
 function clamp(b: ZoomBox, env: BoxEnv): ZoomBox {
   const x = Math.min(Math.max(0, b.x), Math.max(0, PAGE_WIDTH - b.w));
-  const y = Math.max(b.y, env.spacing - BASELINE * b.h);
+  const top = topOf(env);
+  let y = Math.max(b.y, top + env.spacing - BASELINE * b.h);
+  const last = lastOf(env);
+  if (Number.isFinite(last)) y = Math.min(y, top + last * env.spacing - BASELINE * b.h);
   return { ...b, x, y };
 }
 
-/** The line the box is writing on: the rule nearest its baseline. */
-export function lineOf(b: ZoomBox, spacing: number): number {
-  return Math.round((b.y + BASELINE * b.h) / spacing);
+/** The line the box is writing on: the rule nearest its baseline, counted from the sheet's first rule. */
+export function lineOf(b: ZoomBox, spacing: number, top = 0): number {
+  return Math.round((b.y + BASELINE * b.h - top) / spacing);
 }
 
 /** The box sized for `env`, writing on `line` (rule at BASELINE of its height), starting at `x`. */
 export function onLine(b: ZoomBox, line: number, x: number, env: BoxEnv): ZoomBox {
   const { w, h } = sized(b.lines, env);
-  return clamp({ x, y: line * env.spacing - BASELINE * h, w, h, lines: b.lines }, env);
+  return clamp({ x, y: topOf(env) + line * env.spacing - BASELINE * h, w, h, lines: b.lines }, env);
 }
 
 export function createBox(env: BoxEnv, lines: number): ZoomBox {
@@ -66,33 +76,41 @@ function spacingOf(b: ZoomBox, fallback: number): number {
 /** Re-sizes for a new strip shape or spacing, keeping lines visible, line and x.
  *  `prevSpacing` is the spacing the box was laid out with, if the caller knows it. */
 export function resizeBox(b: ZoomBox, env: BoxEnv, prevSpacing?: number): ZoomBox {
-  const line = lineOf(b, prevSpacing ?? spacingOf(b, env.spacing));
+  const line = lineOf(b, prevSpacing ?? spacingOf(b, env.spacing), topOf(env));
   return onLine(b, Math.max(1, line), b.x, env);
 }
 
 export function setLines(b: ZoomBox, lines: number, env: BoxEnv): ZoomBox {
-  return onLine({ ...b, lines: clampLines(lines) }, lineOf(b, env.spacing), b.x, env);
+  return onLine({ ...b, lines: clampLines(lines) }, lineOf(b, env.spacing, topOf(env)), b.x, env);
+}
+
+/** On the sheet's last rule: a new line has to go to the next sheet. */
+export function atLastLine(b: ZoomBox, env: BoxEnv): boolean {
+  return lineOf(b, env.spacing, topOf(env)) >= lastOf(env);
 }
 
 export function newLine(b: ZoomBox, env: BoxEnv): ZoomBox {
-  return onLine(b, lineOf(b, env.spacing) + 1, 0, env);
+  return onLine(b, lineOf(b, env.spacing, topOf(env)) + 1, 0, env);
+}
+
+/** At the right edge of the page: the next step wraps to a new line. */
+export function atLineEnd(b: ZoomBox): boolean {
+  return b.x >= PAGE_WIDTH - b.w - 1e-6;
 }
 
 /** Moves along by `step` box widths; at the right edge of the page, wraps to the next line. */
 export function advance(b: ZoomBox, step: number, env: BoxEnv): ZoomBox {
-  if (b.x >= PAGE_WIDTH - b.w - 1e-6) return newLine(b, env);
+  if (atLineEnd(b)) return newLine(b, env);
   return clamp({ ...b, x: b.x + step * b.w }, env);
 }
 
 /** After a stroke: advance when it ended in the zone at the right of the box (if enabled). */
-export function afterStroke(
-  b: ZoomBox,
-  last: Vec,
-  opts: { zone: number; step: number; onLift: boolean },
-  env: BoxEnv,
-): ZoomBox {
-  if (!opts.onLift) return b;
-  return last.x > b.x + (1 - opts.zone) * b.w ? advance(b, opts.step, env) : b;
+export function shouldAdvance(b: ZoomBox, last: Vec, opts: { zone: number; onLift: boolean }): boolean {
+  return opts.onLift && last.x > b.x + (1 - opts.zone) * b.w;
+}
+
+export function afterStroke(b: ZoomBox, last: Vec, opts: { zone: number; step: number; onLift: boolean }, env: BoxEnv): ZoomBox {
+  return shouldAdvance(b, last, opts) ? advance(b, opts.step, env) : b;
 }
 
 export function moveBox(b: ZoomBox, dx: number, dy: number, env: BoxEnv): ZoomBox {
@@ -101,7 +119,7 @@ export function moveBox(b: ZoomBox, dx: number, dy: number, env: BoxEnv): ZoomBo
 
 /** The box for a tap on the page: on the tapped line, starting a little left of the tap. */
 export function boxAtTap(b: ZoomBox, p: Vec, env: BoxEnv): ZoomBox {
-  const line = Math.max(1, Math.ceil(p.y / env.spacing));
+  const line = Math.max(1, Math.ceil((p.y - topOf(env)) / env.spacing));
   const { w } = sized(b.lines, env);
   return onLine(b, line, p.x - 0.1 * w, env);
 }

@@ -3,6 +3,7 @@
 // that was moved is saved where it now is, and a deleted page is not written back.
 import { PageDoc } from "../doc/pageDoc";
 import { readPage, serializePage, type PageRead } from "../doc/serialize";
+import { emptyPage } from "../doc/types";
 import { createAutosaver, type Autosaver } from "../ui/autosave";
 import type { Library } from "./library";
 import { trashName } from "./paths";
@@ -24,7 +25,7 @@ export class PageSession {
     read: Exclude<PageRead, { kind: "unreadable" }> | null,
     onStatus: (error: string | null) => void,
   ) {
-    this.doc = new PageDoc(read?.page ?? { id, strokes: [] });
+    this.doc = new PageDoc(read?.page ?? emptyPage(id, "infinite"));
     this.readonly = read?.kind === "newer" || library.isReadonly(id);
     this.#autosaver = createAutosaver(() => this.#write(), SAVE_DELAY_MS, (ok) => onStatus(ok ? null : (this.#error ?? "could not write")));
   }
@@ -47,7 +48,7 @@ export class PageSession {
     if (read?.kind === "unreadable") {
       await library.exclusive(async () => {
         await store.move(path, trashName(`page-${pageId}.json`, "unreadable", new Date()));
-        await store.write(path, serializePage({ id: pageId, strokes: [] }));
+        await store.write(path, serializePage(emptyPage(pageId)));
       });
       const title = library.find(pageId)?.page.title ?? pageId;
       library.notices.push(`Couldn't read the page "${title}"; it was moved to the trash folder and the page opened empty.`);

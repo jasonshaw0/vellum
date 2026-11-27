@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PAGE_WIDTH } from "../engine/constants";
 import { pageToScreen, screenToPage, type ViewTransform } from "./mapper";
 import { followScroll, isTap, pageView, screenLayout, stripView } from "./strip";
-import { advance, afterStroke, boxAtTap, createBox, lineOf, moveBox, onLine, resizeBox } from "./zoomBox";
+import { advance, afterStroke, atLastLine, boxAtTap, createBox, lineOf, moveBox, onLine, resizeBox } from "./zoomBox";
 
 const VP = { x: 0, y: 0, w: 2560, h: 1600 };
 const close = (a: { x: number; y: number }, b: { x: number; y: number }) => {
@@ -47,9 +47,9 @@ describe("strip writing", () => {
     expect(b.x).toBe(0);
   });
   it("moves to a tapped spot on the page", () => {
-    const b = boxAtTap(createBox(env, 1.6), { x: 500, y: 300 }, env);
+    const b = boxAtTap(createBox(env, 1.6), { x: 200, y: 300 }, env);
     expect(lineOf(b, 64)).toBe(5);
-    expect(b.x).toBeCloseTo(500 - 0.1 * b.w);
+    expect(b.x).toBeCloseTo(200 - 0.1 * b.w);
   });
   it("keeps line and x when strip height or spacing change", () => {
     const b = onLine(createBox(env, 1.6), 7, 300, env);
@@ -61,20 +61,20 @@ describe("strip writing", () => {
   it("keeps the line when spacing changes while the box is capped at the page width", () => {
     const capped = { aspect: 20, spacing: 64 };
     const b = onLine(createBox(capped, 3), 7, 0, capped);
-    expect(b.w).toBe(1600);
+    expect(b.w).toBe(PAGE_WIDTH);
     expect(lineOf(resizeBox(b, { aspect: 20, spacing: 80 }, 64), 80)).toBe(7);
   });
   it("caps the box at the page width", () => {
     const b = createBox({ aspect: 20, spacing: 128 }, 3);
-    expect(b.w).toBe(1600);
-    expect(b.h).toBeCloseTo(80);
+    expect(b.w).toBe(PAGE_WIDTH);
+    expect(b.h).toBeCloseTo(PAGE_WIDTH / 20);
   });
   it("advances by the step and wraps at the right edge", () => {
     let b = createBox(env, 1.6);
-    b = advance(b, 0.6, env);
-    expect(b.x).toBeCloseTo(0.6 * b.w);
+    b = advance(b, 0.3, env);
+    expect(b.x).toBeCloseTo(0.3 * b.w);
     b = moveBox(b, 99999, 0, env);
-    b = advance(b, 0.6, env);
+    b = advance(b, 0.3, env);
     expect(b.x).toBe(0);
     expect(lineOf(b, 64)).toBe(2);
   });
@@ -104,6 +104,16 @@ describe("strip writing", () => {
     expect(followScroll(0, b, view)).toBe(0);
     const far = onLine(b, 40, 0, env);
     expect(followScroll(0, far, view)).toBeCloseTo(far.y - (1220 / view.scale) / 3);
+  });
+  it("keeps the box on one sheet: below its header, above its last rule", () => {
+    const sheet = { ...env, top: 1704, last: 30 };
+    const b = moveBox(createBox(sheet, 1.6), 0, -99999, sheet);
+    expect(lineOf(b, 64, 1704)).toBe(1);
+    const low = moveBox(b, 0, 99999, sheet);
+    expect(lineOf(low, 64, 1704)).toBe(30);
+    expect(atLastLine(low, sheet)).toBe(true);
+    expect(atLastLine(b, sheet)).toBe(false);
+    expect(boxAtTap(b, { x: 0, y: 1704 + 64 * 4.5 }, sheet).y + 0.75 * b.h).toBeCloseTo(1704 + 64 * 5);
   });
   it("tells taps from drags", () => {
     expect(isTap({ x: 0, y: 0, t: 0 }, { x: 5, y: 5, t: 200 })).toBe(true);

@@ -1,12 +1,19 @@
-// Page <-> JSON. Samples are stored as flat [x, y, p, t, ...] arrays rounded to
+// Note <-> JSON. Samples are stored as flat [x, y, p, t, ...] arrays rounded to
 // 3 decimals. Parsing never throws: unusable strokes are dropped.
+//
+// Version 3 adds the paper size and sheet count, and named inks in pen snapshots.
+// Versions 1 and 2 were one endless 1600-unit-wide sheet: they open as Infinite paper,
+// scaled to today's 1120-unit page.
 import type { RawSample } from "../engine/types";
+import { isPaperSize } from "./sheets";
 import { parsePresets } from "../pens/parse";
 import type { PenPreset } from "../pens/types";
 import type { Page, Stroke } from "./types";
 
 /** The page file format this app writes; older ones are read, newer ones are left alone. */
-export const PAGE_VERSION = 2;
+export const PAGE_VERSION = 3;
+/** Page width before version 3 relative to today's (1120 / 1600). */
+const LEGACY_SCALE = 0.7;
 
 const round = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -26,10 +33,10 @@ function strokeText(s: Stroke): string {
 }
 
 export function serializePage(p: Page): string {
-  return `{"version":${PAGE_VERSION},"id":${JSON.stringify(p.id)},"strokes":[${p.strokes.map(strokeText).join(",")}]}`;
+  return `{"version":${PAGE_VERSION},"id":${JSON.stringify(p.id)},"size":${JSON.stringify(p.size)},"sheets":${p.sheets},"strokes":[${p.strokes.map(strokeText).join(",")}]}`;
 }
 
-function parseStroke(v: unknown): Stroke | null {
+function parseStroke(v: unknown, legacy: boolean): Stroke | null {
   if (typeof v !== "object" || v === null) return null;
   const o = v as Record<string, unknown>;
   if (typeof o.id !== "string" || !o.id) return null;
@@ -45,8 +52,13 @@ function parseStroke(v: unknown): Stroke | null {
     id: typeof src.id === "string" ? src.id : pen.id,
     builtin: src.builtin === true,
   };
+  const k = legacy ? LEGACY_SCALE : 1;
+  if (legacy) {
+    restored.size *= k;
+    restored.taper = { start: restored.taper.start * k, end: restored.taper.end * k };
+  }
   const raw: RawSample[] = [];
-  for (let i = 0; i < flat.length; i += 4) raw.push({ x: flat[i]!, y: flat[i + 1]!, p: flat[i + 2]!, t: flat[i + 3]! });
+  for (let i = 0; i < flat.length; i += 4) raw.push({ x: flat[i]! * k, y: flat[i + 1]! * k, p: flat[i + 2]!, t: flat[i + 3]! });
   return { id: o.id, raw, pen: restored, seed: typeof o.seed === "number" && Number.isFinite(o.seed) ? o.seed : 1 };
 }
 
@@ -64,9 +76,13 @@ export function readPage(json: string, id: string): PageRead {
     return { kind: "unreadable" };
   }
   if (typeof data !== "object" || data === null || Array.isArray(data)) return { kind: "unreadable" };
-  const o = data as { strokes?: unknown; version?: unknown };
+  const o = data as { strokes?: unknown; version?: unknown; size?: unknown; sheets?: unknown };
   if (!Array.isArray(o.strokes)) return { kind: "unreadable" };
-  const page: Page = { id, strokes: o.strokes.map(parseStroke).filter((s): s is Stroke => s !== null) };
   const version = typeof o.version === "number" ? o.version : 1;
+  const legacy = version < 3;
+  const strokes = o.strokes.map((s) => parseStroke(s, legacy)).filter((s): s is Stroke => s !== null);
+  const size = legacy ? "infinite" : isPaperSize(o.size) ? o.size : "a4";
+  const sheets = typeof o.sheets === "number" && Number.isFinite(o.sheets) ? Math.max(1, Math.floor(o.sheets)) : 1;
+  const page: Page = { id, size, sheets, strokes };
   return version > PAGE_VERSION ? { kind: "newer", page } : { kind: "ok", page };
 }

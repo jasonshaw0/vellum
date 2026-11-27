@@ -5,3 +5,14 @@ src-tauri/gen/
 *.log
 .superpowers/
 manual/
+
+# Local-only docs and research, never committed
+docs/
+research_notes/
+reports/
+
+# Design sources: only the tokens are needed by the build (scripts/tokens.mjs)
+design/*
+!design/ds/
+design/ds/*
+!design/ds/tokens.json

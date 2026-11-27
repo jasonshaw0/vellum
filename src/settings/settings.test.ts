@@ -9,10 +9,11 @@ describe("parseSettings", () => {
     expect(parseSettings("nope")).toEqual(DEFAULT_SETTINGS);
   });
   it("keeps valid fields and replaces bad ones one by one", () => {
-    const s = parseSettings({ paper: { pattern: "grid", paperColor: "red", spacing: 9999 }, writing: { stripLines: "2" } });
+    const s = parseSettings({ version: 2, paper: { pattern: "grid", paperColor: "red", pitch: 9999, size: "a3" }, writing: { stripLines: "2" } });
     expect(s.paper.pattern).toBe("grid");
     expect(s.paper.paperColor).toBe(DEFAULT_SETTINGS.paper.paperColor);
-    expect(s.paper.spacing).toBe(128);
+    expect(s.paper.pitch).toBe(64);
+    expect(s.paper.size).toBe("a4");
     expect(s.writing.stripLines).toBe(1.6);
   });
   it("cleans key bindings", () => {
@@ -25,9 +26,26 @@ describe("parseSettings", () => {
     expect(s.keys.eraser).toEqual(DEFAULT_BINDINGS.eraser);
     expect("nonsense" in s.keys).toBe(false);
   });
-  it("keeps only strings in tool lists and caps recent colours", () => {
-    const s = parseSettings({ tools: { pinned: ["a", 3, null, "eraser"], recentColors: Array(12).fill("#112233") } });
-    expect(s.tools.pinned).toEqual(["a", "eraser"]);
-    expect(s.tools.recentColors).toHaveLength(8);
+  it("cleans tool slots and caps custom inks", () => {
+    const s = parseSettings({
+      version: 2,
+      tools: {
+        slots: { fountain: { preset: "user:x", ink: "teal", mm: 99 }, brush: { ink: "#ABCDEF" }, pencil: { ink: "plaid" } },
+        active: "laser",
+        customInks: [...Array(12).fill("#112233").map((c, i) => c.slice(0, 6) + i), 5],
+      },
+    });
+    expect(s.tools.slots.fountain).toEqual({ preset: "user:x", ink: "teal", mm: 3 });
+    expect(s.tools.slots.brush.ink).toBe("#abcdef");
+    expect(s.tools.slots.pencil.ink).toBe("grey");
+    expect(s.tools.active).toBe("fountain");
+    expect(s.tools.customInks).toHaveLength(8);
+  });
+  it("keeps the paper, writing and keys of a version 1 file, and resets its tools", () => {
+    const s = parseSettings({ version: 1, paper: { spacing: 64, paperColor: "#ffffff" }, tools: { pinned: ["a"] }, appearance: { theme: "dark" } });
+    expect(s.paper.pitch).toBe(45);
+    expect(s.paper.paperColor).toBe("auto");
+    expect(s.tools).toEqual(DEFAULT_SETTINGS.tools);
+    expect(s.appearance.theme).toBe("dark");
   });
 });

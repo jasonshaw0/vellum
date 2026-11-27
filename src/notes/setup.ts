@@ -1,6 +1,7 @@
 // Setting up a new notes folder, importing what the app kept in localStorage before,
 // and reading the app files (pens, settings) without ever saving over an unreadable one.
 import { readPage, serializePage } from "../doc/serialize";
+import { emptyPage } from "../doc/types";
 import { COURSE_VERSION, ROOT_VERSION } from "./library";
 import { PENS, ROOT, SETTINGS, courseFile, pageFile, trashName } from "./paths";
 import { toStoreError, type NotesStore } from "./store";
@@ -92,7 +93,7 @@ export async function setupFolder(store: NotesStore, local: LocalData, now: () =
   const courses = await importLocalStorage(store, local);
   if (!courses.length) {
     const created = now().toISOString();
-    await create(store, pageFile(FIRST_COURSE, FIRST_PAGE), serializePage({ id: FIRST_PAGE, strokes: [] }));
+    await create(store, pageFile(FIRST_COURSE, FIRST_PAGE), serializePage(emptyPage(FIRST_PAGE)));
     const title = created.slice(0, 10);
     const body = { version: COURSE_VERSION, name: "My notes", pages: [{ id: FIRST_PAGE, title, created }] };
     await create(store, courseFile(FIRST_COURSE), JSON.stringify(body, null, 1));

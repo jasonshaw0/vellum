@@ -4,6 +4,9 @@ export type ActionId =
   | "advance"
   | "newLine"
   | "toggleMode"
+  | "focus"
+  | "prevSheet"
+  | "nextSheet"
   | "showTools"
   | "eraser"
   | "lasso"
@@ -14,8 +17,6 @@ export type ActionId =
   | "slot5"
   | "slot6"
   | "slot7"
-  | "slot8"
-  | "slot9"
   | "penLab"
   | "settings"
   | "library"
@@ -40,33 +41,34 @@ export interface ActionInfo {
 export const ACTIONS: ActionInfo[] = [
   { id: "undo", label: "Undo", group: "Writing" },
   { id: "redo", label: "Redo", group: "Writing" },
-  { id: "advance", label: "Advance", group: "Writing" },
+  { id: "advance", label: "Advance the strip", group: "Writing" },
   { id: "newLine", label: "New line", group: "Writing" },
-  { id: "toggleMode", label: "Toggle mode", group: "Writing" },
-  { id: "showTools", label: "Show tools", group: "Tools" },
-  { id: "eraser", label: "Eraser", group: "Tools" },
-  { id: "lasso", label: "Lasso", group: "Tools" },
+  { id: "toggleMode", label: "Strip ↔ whole page", group: "Writing" },
+  { id: "focus", label: "Focus", group: "Writing" },
+  { id: "prevSheet", label: "Previous sheet", group: "Writing" },
+  { id: "nextSheet", label: "Next sheet", group: "Writing" },
+  { id: "slot1", label: "Fountain", group: "Tools" },
+  { id: "slot2", label: "Fineliner", group: "Tools" },
+  { id: "slot3", label: "Brush pen", group: "Tools" },
+  { id: "slot4", label: "Pencil", group: "Tools" },
+  { id: "slot5", label: "Highlighter", group: "Tools" },
+  { id: "slot6", label: "Eraser", group: "Tools" },
+  { id: "slot7", label: "Lasso", group: "Tools" },
+  { id: "eraser", label: "Eraser on/off", group: "Tools" },
+  { id: "lasso", label: "Lasso on/off", group: "Tools" },
   { id: "applyPen", label: "Apply pen to selection", group: "Tools" },
-  { id: "slot1", label: "Tool slot 1", group: "Tools" },
-  { id: "slot2", label: "Tool slot 2", group: "Tools" },
-  { id: "slot3", label: "Tool slot 3", group: "Tools" },
-  { id: "slot4", label: "Tool slot 4", group: "Tools" },
-  { id: "slot5", label: "Tool slot 5", group: "Tools" },
-  { id: "slot6", label: "Tool slot 6", group: "Tools" },
-  { id: "slot7", label: "Tool slot 7", group: "Tools" },
-  { id: "slot8", label: "Tool slot 8", group: "Tools" },
-  { id: "slot9", label: "Tool slot 9", group: "Tools" },
-  { id: "penLab", label: "Pen Lab", group: "App" },
-  { id: "settings", label: "Settings", group: "App" },
-  { id: "library", label: "Library", group: "App" },
+  { id: "deleteSelection", label: "Delete selection", group: "Tools" },
+  { id: "showTools", label: "Show or hide the toolbar (Focus)", group: "Tools" },
   { id: "zoomIn", label: "Zoom in", group: "Box" },
   { id: "zoomOut", label: "Zoom out", group: "Box" },
   { id: "moveLeft", label: "Move left", group: "Box" },
   { id: "moveRight", label: "Move right", group: "Box" },
   { id: "moveUp", label: "Move up", group: "Box" },
   { id: "moveDown", label: "Move down", group: "Box" },
-  { id: "deleteSelection", label: "Delete selection", group: "Tools" },
   { id: "pan", label: "Pan with pen (hold)", group: "Box", hold: true },
+  { id: "library", label: "Library", group: "App" },
+  { id: "settings", label: "Settings", group: "App" },
+  { id: "penLab", label: "Pen Lab", group: "App" },
 ];
 
 export const ACTION_IDS: ActionId[] = ACTIONS.map((a) => a.id);

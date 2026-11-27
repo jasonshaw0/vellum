@@ -1,6 +1,7 @@
 // A page with an undo/redo history. Strokes are never mutated: changes
 // replace Stroke objects, so render caches keyed on object identity stay valid.
 import type { PenPreset } from "../pens/types";
+import { sheetCount, trimSheets, type PaperSize } from "./sheets";
 import type { Page, Stroke } from "./types";
 
 type Command =
@@ -13,14 +14,32 @@ const HISTORY_LIMIT = 500;
 
 export class PageDoc {
   readonly id: string;
+  readonly size: PaperSize;
   #strokes: Stroke[];
+  /** Sheets the note has (never fewer than the ink needs). Not part of undo. */
+  #sheets: number;
   #undo: Command[] = [];
   #redo: Command[] = [];
   #version = 0;
 
   constructor(page: Page) {
     this.id = page.id;
+    this.size = page.size;
     this.#strokes = [...page.strokes];
+    this.#sheets = trimSheets(page.size, page.sheets, page.strokes);
+  }
+
+  /** Sheets in the note: the declared count or more, if ink reaches further. */
+  get sheets(): number {
+    return sheetCount(this.size, this.#sheets, this.#strokes);
+  }
+
+  /** Grows the note to at least `n` sheets (a new sheet is added when writing reaches it). */
+  ensureSheets(n: number): boolean {
+    if (!Number.isFinite(n) || n <= this.sheets || this.size === "infinite") return false;
+    this.#sheets = Math.floor(n);
+    this.#version++;
+    return true;
   }
 
   get strokes(): readonly Stroke[] {
@@ -83,7 +102,7 @@ export class PageDoc {
   }
 
   toPage(): Page {
-    return { id: this.id, strokes: [...this.#strokes] };
+    return { id: this.id, size: this.size, sheets: this.sheets, strokes: [...this.#strokes] };
   }
 
   #do(c: Command): void {

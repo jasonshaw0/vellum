@@ -7,6 +7,8 @@
 // orders its writes so that a crash between any two of them leaves a healable state.
 import { localDateKey } from "../doc/date";
 import { serializePage } from "../doc/serialize";
+import type { PaperSize } from "../doc/sheets";
+import { emptyPage } from "../doc/types";
 import { COURSES, LEGACY_ROOT, ROOT, courseDir, courseFile, newId, pageFile, pagesDir, trashName } from "./paths";
 import { toStoreError, type NotesStore } from "./store";
 
@@ -19,9 +21,16 @@ export interface PageEntry {
   edited: number;
 }
 
+/** Notebook cover colours in the Library. */
+export type Cloth = "midnight" | "slate" | "oxblood" | "fir" | "vellum";
+export const CLOTHS: readonly Cloth[] = ["midnight", "slate", "oxblood", "fir", "vellum"];
+const isCloth = (v: unknown): v is Cloth => typeof v === "string" && (CLOTHS as readonly string[]).includes(v);
+
 export interface Course {
   id: string;
   name: string;
+  /** Cover colour; none means one is picked from its place in the list. */
+  cloth?: Cloth;
   pages: PageEntry[];
   /** Written by a newer Vellum: shown, never changed. */
   readonly: boolean;
@@ -67,6 +76,8 @@ const version = (o: Json) => (typeof o.version === "number" ? o.version : 1);
 
 export class Library {
   readonly notices: string[] = [];
+  /** Paper for new notes (Settings › Paper). */
+  paperSize: PaperSize = "a4";
   #courses: Course[] = [];
   #lock: Promise<unknown> = Promise.resolve();
 
@@ -143,6 +154,14 @@ export class Library {
     });
   }
 
+  setCourseCloth(id: string, cloth: Cloth): Promise<void> {
+    return this.#op(async () => {
+      const c = this.#writable(id);
+      c.cloth = cloth;
+      await this.#writeCourse(c);
+    });
+  }
+
   moveCourse(id: string, toIndex: number): Promise<void> {
     return this.#op(async () => {
       const from = this.#courses.findIndex((c) => c.id === id);
@@ -201,6 +220,24 @@ export class Library {
       await this.#writeCourse(dest);
       await this.store.move(pageFile(src.id, pageId), pageFile(dest.id, pageId));
       await this.#writeCourse(src);
+    });
+  }
+
+  /**
+   * A copy of a page next to it, titled "… (copy)". The new file first (a crash then leaves
+   * it to be adopted as a recovered page), then the course list.
+   */
+  duplicatePage(pageId: string): Promise<PageEntry> {
+    return this.#op(async () => {
+      const { course, page } = this.#locate(pageId);
+      const text = await this.store.read(pageFile(course.id, pageId));
+      if (text === null) throw new Error(`The page "${page.title}" has no file to copy`);
+      const now = this.now();
+      const copy: PageEntry = { id: newId(), title: `${page.title} (copy)`, created: now.toISOString(), edited: now.getTime() };
+      await this.store.write(pageFile(course.id, copy.id), text);
+      course.pages.splice(course.pages.indexOf(page) + 1, 0, copy);
+      await this.#writeCourse(course);
+      return { ...copy };
     });
   }
 
@@ -280,14 +317,14 @@ export class Library {
     const c = this.#writable(courseId);
     const now = this.now();
     const p: PageEntry = { id: newId(), title, created: now.toISOString(), edited: now.getTime() };
-    await this.store.write(pageFile(c.id, p.id), serializePage({ id: p.id, strokes: [] }));
+    await this.store.write(pageFile(c.id, p.id), serializePage(emptyPage(p.id, this.paperSize)));
     c.pages.push(p);
     await this.#writeCourse(c);
     return { ...p };
   }
 
   async #writeCourse(c: Course): Promise<void> {
-    const body = { version: COURSE_VERSION, name: c.name, pages: c.pages.map(({ id, title, created }) => ({ id, title, created })) };
+    const body = { version: COURSE_VERSION, name: c.name, ...(c.cloth ? { cloth: c.cloth } : {}), pages: c.pages.map(({ id, title, created }) => ({ id, title, created })) };
     await this.store.write(courseFile(c.id), JSON.stringify(body, null, 1));
   }
 
@@ -364,6 +401,7 @@ export class Library {
     const read = await readJson(this.store, courseFile(id));
     const listed: { id: string; title: string; created: string }[] = [];
     let name = "Recovered course";
+    let cloth: Cloth | undefined;
     let changed = read.kind !== "ok";
 
     if (read.kind === "missing" && files.size === 0) return null;
@@ -371,6 +409,7 @@ export class Library {
     if (read.kind === "ok") {
       const o = read.value;
       name = str(o.name, "Untitled course");
+      if (isCloth(o.cloth)) cloth = o.cloth;
       for (const p of Array.isArray(o.pages) ? o.pages : []) {
         const e = (typeof p === "object" && p !== null ? p : {}) as Json;
         if (typeof e.id !== "string" || listed.some((x) => x.id === e.id)) continue;
@@ -378,7 +417,7 @@ export class Library {
       }
       if (version(o) > COURSE_VERSION) {
         const pages = listed.filter((p) => files.has(p.id)).map((p) => ({ ...p, edited: files.get(p.id)! }));
-        return { id, name, pages, readonly: true };
+        return { id, name, pages, readonly: true, ...(cloth ? { cloth } : {}) };
       }
     }
 
@@ -392,7 +431,7 @@ export class Library {
       pages.push({ id: pid, title: "Recovered page", created: new Date(mtime || this.now().getTime()).toISOString(), edited: mtime });
       changed = true;
     }
-    const c: Course = { id, name, pages, readonly: false };
+    const c: Course = { id, name, pages, readonly: false, ...(cloth ? { cloth } : {}) };
     if (changed) await this.#writeCourse(c);
     return c;
   }

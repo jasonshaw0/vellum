@@ -8,11 +8,11 @@ import type { PenPreset } from "../pens/types";
 
 function rawPen(o: Partial<PenPreset> = {}): PenPreset {
   return {
-    id: "test", name: "test", builtin: false, renderer: "outline", color: "#000000", size: 3, opacity: 1,
+    id: "test", name: "test", builtin: false, renderer: "outline", ink: "carbon", size: 3, opacity: 1,
     stabiliser: { method: { kind: "none" }, catchUp: true },
     pressure: { curve: LINEAR, smoothing: 0, minWidthRatio: 1, speedInfluence: 0 },
     taper: { start: 0, end: 0 }, cleanup: { strength: 0 },
-    nib: { angle: 40, ratio: 0.25 }, stamp: { spacing: 0.3, jitter: 0.15, grain: 0.6 }, blend: "source-over",
+    nib: { angle: 40, ratio: 0.25 }, stamp: { spacing: 0.3, jitter: 0.15, grain: 0.6 }, layer: "ink",
     ...o,
   };
 }

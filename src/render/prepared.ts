@@ -3,7 +3,9 @@
 import { buildStroke } from "../engine/pipeline";
 import { mulberry32 } from "../engine/random";
 import type { RawSample, StrokeGeometry } from "../engine/types";
+import { resolveInk } from "../ink/inks";
 import type { PenPreset } from "../pens/types";
+import type { Theme } from "../styles/tokens";
 import { applyNib, outline, type Polygon } from "./outline";
 import { placeStamps, type Stamp } from "./stamp";
 
@@ -40,18 +42,21 @@ export function prepareStroke(s: { raw: RawSample[]; pen: PenPreset; seed: numbe
   return prepareGeometry(buildStroke(s.raw, s.pen, { final }), s.pen, s.seed, s.id ?? "");
 }
 
-/** `alpha` multiplies the pen's opacity (used to fade strokes about to be erased). */
-export function paintPrepared(ctx: CanvasRenderingContext2D, p: PreparedStroke, alpha = 1): void {
+/**
+ * Paints one stroke in the theme's shade of its ink. `alpha` multiplies the pen's opacity
+ * (used to fade strokes about to be erased or moved).
+ */
+export function paintPrepared(ctx: CanvasRenderingContext2D, p: PreparedStroke, theme: Theme, alpha = 1): void {
   if (!p.path && !p.stamps) return;
+  const color = resolveInk(p.pen.ink, theme);
   ctx.save();
-  ctx.globalCompositeOperation = p.pen.blend;
   if (p.path) {
-    ctx.fillStyle = p.pen.color;
+    ctx.fillStyle = color;
     ctx.globalAlpha = p.pen.opacity * alpha;
     // One path for the whole stroke, so self-overlaps stay one even tint.
     ctx.fill(p.path, "nonzero");
   } else if (p.stamps) {
-    ctx.fillStyle = ctx.createPattern(grainTile(p.pen.color, p.pen.stamp.grain), "repeat") ?? p.pen.color;
+    ctx.fillStyle = ctx.createPattern(grainTile(color, p.pen.stamp.grain), "repeat") ?? color;
     for (const s of p.stamps) {
       ctx.globalAlpha = s.alpha * alpha;
       ctx.beginPath();
@@ -60,6 +65,16 @@ export function paintPrepared(ctx: CanvasRenderingContext2D, p: PreparedStroke, 
     }
   }
   ctx.restore();
+}
+
+/**
+ * Paints strokes in two passes: the "under" layer (highlighter washes) first, then ink,
+ * so ink always sits on top of a highlight whatever order they were drawn in.
+ */
+export function paintStrokes(ctx: CanvasRenderingContext2D, list: readonly PreparedStroke[], theme: Theme, fade?: ReadonlySet<string>, fadeAlpha = 0.25): void {
+  for (const layer of ["under", "ink"] as const) {
+    for (const p of list) if (p.pen.layer === layer) paintPrepared(ctx, p, theme, fade?.has(p.id) ? fadeAlpha : 1);
+  }
 }
 
 function toPath(polys: Polygon[]): Path2D {
@@ -101,10 +116,12 @@ function grainTile(color: string, grain: number): HTMLCanvasElement {
 export class StrokeCache {
   #entries = new Map<string, { raw: RawSample[]; pen: PenPreset; prepared: PreparedStroke }>();
 
+  constructor(private readonly prepare: typeof prepareStroke = prepareStroke) {}
+
   get(s: { id: string; raw: RawSample[]; pen: PenPreset; seed: number }): PreparedStroke {
     const e = this.#entries.get(s.id);
     if (e && e.raw === s.raw && e.pen === s.pen) return e.prepared;
-    const prepared = prepareStroke(s, true);
+    const prepared = this.prepare(s, true);
     this.#entries.set(s.id, { raw: s.raw, pen: s.pen, prepared });
     return prepared;
   }
