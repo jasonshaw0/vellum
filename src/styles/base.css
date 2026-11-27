@@ -45,3 +45,15 @@ input, textarea { user-select: text; }
   --selected: var(--oxblood-soft);
   --accent: var(--oxblood);
 }
+
+/* Group labels in settings and panels ("WRITING", "TOOLS"). */
+.section-label {
+  margin: var(--space-5) var(--space-3) var(--space-2);
+  font: 600 11px/14px var(--font-ui);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ui-muted);
+}
+.section-label:first-child {
+  margin-top: var(--space-2);
+}

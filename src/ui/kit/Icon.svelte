@@ -44,6 +44,7 @@
     alert: ["M10 3 17.5 16H2.5z", "M10 8v3.5", "M10 13.75h.01"],
     pen: ["M11.5 3.5 16.5 8.5 10 15 4 16 5 10z", "M5 10l5 5", "M9.25 9.25h.01", "M4 16l5.25-5.25"],
     "arrow-left": ["M16 10H4", "M9 5l-5 5 5 5"],
+    grip: ["M7.5 5h.01", "M12.5 5h.01", "M7.5 10h.01", "M12.5 10h.01", "M7.5 15h.01", "M12.5 15h.01"],
   } as const;
   export type IconName = keyof typeof ICON_PATHS;
 </script>

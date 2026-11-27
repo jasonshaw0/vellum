@@ -20,6 +20,7 @@ pub fn run() {
             notes::notes_write,
             notes::notes_list,
             notes::notes_move,
+            notes::notes_reveal,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Vellum");

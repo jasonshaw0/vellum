@@ -20,7 +20,7 @@
     const remove = overlays.push(() => onclose());
     // Focus the first control unless something inside already asked for focus.
     queueMicrotask(() => {
-      if (!panel.contains(document.activeElement)) panel.querySelector<HTMLElement>("[data-autofocus], input, button")?.focus();
+      if (!panel.contains(document.activeElement)) (panel.querySelector<HTMLElement>("[data-autofocus]") ?? panel.querySelector<HTMLElement>("input, button"))?.focus();
     });
     return () => {
       remove();

@@ -1,0 +1,228 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { PageDoc } from "../../doc/pageDoc";
+import { lastLine } from "../../doc/sheets";
+import type { Stroke } from "../../doc/types";
+import { buildStroke } from "../../engine/pipeline";
+import type { RawSample } from "../../engine/types";
+import { createPresetStore } from "../../pens/store";
+import type { PenPreset } from "../../pens/types";
+import type { PreparedStroke } from "../../render/prepared";
+import { parseSettings } from "../../settings/parse";
+import type { Settings } from "../../settings/types";
+import { lineOf } from "../../view/zoomBox";
+import { NotebookController, STORAGE } from "./controller.svelte";
+
+// Geometry without Path2D, so strokes can be hit-tested in node.
+const prepare = (s: { raw: RawSample[]; pen: PenPreset; seed: number; id?: string }, final: boolean): PreparedStroke => ({
+  id: s.id ?? "",
+  geom: buildStroke(s.raw, s.pen, { final }),
+  pen: s.pen,
+  seed: s.seed,
+});
+
+function setup(opts: { readonly?: boolean; strokes?: Stroke[]; size?: "a4" | "infinite"; mode?: string } = {}) {
+  const store = new Map<string, string>();
+  if (opts.mode) store.set(STORAGE.mode, opts.mode);
+  let current: Settings = parseSettings({ version: 2 });
+  const settings = {
+    get current() {
+      return current;
+    },
+    update(fn: (s: Settings) => void) {
+      const next = structuredClone(current);
+      fn(next);
+      current = next;
+    },
+  };
+  const doc = new PageDoc({ id: "n1", size: opts.size ?? "a4", sheets: 1, strokes: opts.strokes ?? [] });
+  let saves = 0;
+  const opened: string[] = [];
+  const c = new NotebookController({
+    doc,
+    readonly: opts.readonly ?? false,
+    settings,
+    pens: createPresetStore(null),
+    storage: { load: (k) => store.get(k) ?? null, save: (k, v) => void store.set(k, v) },
+    changed: () => saves++,
+    open: (w) => opened.push(w),
+    prepare,
+    viewport: { w: 1440, h: 900 },
+  });
+  return { c, doc, settings, store, opened, saves: () => saves };
+}
+
+/** A pen stroke through the strip, in screen pixels. */
+function penStroke(c: NotebookController, pts: [number, number][]) {
+  const s = (x: number, y: number, t: number): RawSample => ({ ...c.toPage(x, y), p: 0.5, t });
+  c.router.onStart(s(pts[0]![0], pts[0]![1], 0));
+  c.router.onMove(pts.slice(1).map(([x, y], i) => s(x, y, (i + 1) * 8)), []);
+  c.router.onEnd();
+}
+
+function stripPoint(c: NotebookController, fx: number, fy: number): [number, number] {
+  const r = c.stripRect;
+  return [r.x + fx * r.w, r.y + fy * r.h];
+}
+
+describe("NotebookController", () => {
+  let t: ReturnType<typeof setup>;
+  beforeEach(() => (t = setup()));
+
+  it("writes a stroke in the strip with the tool's pen, and undo/redo it", () => {
+    penStroke(t.c, [stripPoint(t.c, 0.2, 0.6), stripPoint(t.c, 0.3, 0.7)]);
+    expect(t.doc.strokes).toHaveLength(1);
+    expect(t.doc.strokes[0]!.pen.ink).toBe("navy");
+    expect(t.saves()).toBe(1);
+    expect(t.c.run("undo")).toBe(true);
+    expect(t.doc.strokes).toHaveLength(0);
+    t.c.run("redo");
+    expect(t.doc.strokes).toHaveLength(1);
+  });
+
+  it("only starts strokes in the writing area", () => {
+    const r = t.c.stripRect;
+    expect(t.c.accept(r.x + 10, r.y + 10)).toBe(true);
+    expect(t.c.accept(r.x + 10, r.y - 40)).toBe(false);
+  });
+
+  it("advances when a stroke ends in the zone at the right of the box", () => {
+    const x0 = t.c.box.x;
+    penStroke(t.c, [stripPoint(t.c, 0.8, 0.6), stripPoint(t.c, 0.9, 0.7)]);
+    expect(t.c.box.x).toBeGreaterThan(x0);
+  });
+
+  it("picks tools with keys 1–7 and toggles eraser and lasso back to the last pen", () => {
+    t.c.run("slot3");
+    expect(t.c.tool).toBe("brush");
+    t.c.run("eraser");
+    expect(t.c.tool).toBe("eraser");
+    t.c.run("eraser");
+    expect(t.c.tool).toBe("brush");
+    t.c.run("slot7");
+    expect(t.c.tool).toBe("lasso");
+    t.c.run("escape");
+    expect(t.c.tool).toBe("brush");
+  });
+
+  it("erases strokes the eraser passes over", () => {
+    penStroke(t.c, [stripPoint(t.c, 0.2, 0.6), stripPoint(t.c, 0.4, 0.6)]);
+    t.c.run("slot6");
+    penStroke(t.c, [stripPoint(t.c, 0.3, 0.3), stripPoint(t.c, 0.3, 0.9)]);
+    expect(t.doc.strokes).toHaveLength(0);
+  });
+
+  it("selects with the lasso, drags the selection, Esc clears it", () => {
+    penStroke(t.c, [stripPoint(t.c, 0.3, 0.6), stripPoint(t.c, 0.35, 0.65)]);
+    const before = t.doc.strokes[0]!.raw[0]!.x;
+    t.c.run("lasso");
+    penStroke(t.c, [stripPoint(t.c, 0.2, 0.2), stripPoint(t.c, 0.5, 0.2), stripPoint(t.c, 0.5, 0.95), stripPoint(t.c, 0.2, 0.95), stripPoint(t.c, 0.2, 0.2)]);
+    expect(t.c.liveSelection).toHaveLength(1);
+    penStroke(t.c, [stripPoint(t.c, 0.32, 0.62), stripPoint(t.c, 0.42, 0.62)]);
+    expect(t.doc.strokes[0]!.raw[0]!.x).toBeGreaterThan(before);
+    expect(t.c.run("escape")).toBe(true);
+    expect(t.c.liveSelection).toHaveLength(0);
+  });
+
+  it("with strokes selected, a pen chooses what Apply uses instead of switching tools", () => {
+    penStroke(t.c, [stripPoint(t.c, 0.3, 0.6), stripPoint(t.c, 0.35, 0.65)]);
+    t.c.run("lasso");
+    penStroke(t.c, [stripPoint(t.c, 0.2, 0.2), stripPoint(t.c, 0.5, 0.2), stripPoint(t.c, 0.5, 0.95), stripPoint(t.c, 0.2, 0.95), stripPoint(t.c, 0.2, 0.2)]);
+    t.c.run("slot3");
+    expect(t.c.tool).toBe("lasso");
+    expect(t.c.run("applyPen")).toBe(true);
+    expect(t.doc.strokes[0]!.pen.ink).toBe("oxblood");
+  });
+
+  it("keeps the input view frozen while the box moves mid-stroke", () => {
+    const [x, y] = stripPoint(t.c, 0.2, 0.6);
+    t.c.router.onStart({ ...t.c.toPage(x, y), p: 0.5, t: 0 });
+    const frozen = t.c.toPage(x, y);
+    t.c.run("moveRight");
+    expect(t.c.toPage(x, y)).toEqual(frozen);
+    t.c.router.onEnd();
+    expect(t.c.toPage(x, y)).not.toEqual(frozen);
+  });
+
+  it("finishes a stroke in the mode it started in", () => {
+    const [x, y] = stripPoint(t.c, 0.2, 0.6);
+    t.c.router.onStart({ ...t.c.toPage(x, y), p: 0.5, t: 0 });
+    t.c.router.onMove([{ ...t.c.toPage(x + 20, y), p: 0.5, t: 8 }], []);
+    t.c.run("toggleMode");
+    expect(t.c.mode).toBe("whole");
+    expect(t.doc.strokes).toHaveLength(1);
+  });
+
+  it("moves to the next sheet after the last line, adding a sheet only when the last has ink", () => {
+    const last = lastLine("a4", t.c.pitch);
+    for (let i = 1; i < last; i++) t.c.run("newLine");
+    expect(t.c.line).toBe(last);
+    t.c.run("newLine");
+    expect(t.c.sheet).toBe(0); // the only sheet is still empty
+    penStroke(t.c, [stripPoint(t.c, 0.2, 0.6), stripPoint(t.c, 0.3, 0.7)]);
+    t.c.run("newLine");
+    expect(t.c.sheet).toBe(1);
+    expect(t.doc.sheets).toBe(2);
+    expect(lineOf(t.c.box, t.c.pitch, t.c.bounds.ruleTop)).toBe(1);
+    expect(t.c.run("prevSheet")).toBe(true);
+    expect(t.c.sheet).toBe(0);
+  });
+
+  it("enters and leaves Focus, and Esc leaves it", () => {
+    t.c.run("toggleMode");
+    t.c.run("focus");
+    expect(t.c.mode).toBe("focus");
+    expect(t.c.layout.rail).toBeNull();
+    t.c.run("escape");
+    expect(t.c.mode).toBe("whole");
+  });
+
+  it("pans in strip and whole page modes", () => {
+    t.c.panHeld = true;
+    const y0 = t.c.box.y;
+    penStroke(t.c, [stripPoint(t.c, 0.5, 0.2), stripPoint(t.c, 0.5, 0.9)]);
+    expect(t.c.box.y).toBeLessThan(y0 + 1e-9);
+    expect(t.doc.strokes).toHaveLength(0);
+    t.c.setMode("whole");
+    t.c.run("zoomIn");
+    const cam = t.c.cam;
+    const a = t.c.sheetRect;
+    penStroke(t.c, [[a.x + 300, a.y + 300], [a.x + 200, a.y + 200]]);
+    expect(t.c.cam.x).toBeGreaterThan(cam.x);
+  });
+
+  it("a read-only note can be panned but not written on", () => {
+    const r = setup({ readonly: true });
+    const [x, y] = stripPoint(r.c, 0.2, 0.6);
+    expect(r.c.accept(x, y)).toBe(false);
+    r.c.panHeld = true;
+    expect(r.c.accept(x, y)).toBe(true);
+    expect(r.c.run("undo")).toBe(true);
+  });
+
+  it("opens app things through its owner", () => {
+    t.c.run("library");
+    t.c.run("settings");
+    expect(t.opened).toEqual(["library", "settings"]);
+  });
+
+  it("remembers the mode and the box per note", () => {
+    t.c.run("toggleMode");
+    t.c.setMode("strip");
+    t.c.run("newLine");
+    t.c.run("newLine");
+    const line = t.c.line;
+    expect(t.store.get(STORAGE.mode)).toBe("strip");
+    const again = new NotebookController({
+      doc: t.doc,
+      readonly: false,
+      settings: t.settings,
+      pens: createPresetStore(null),
+      storage: { load: (k) => t.store.get(k) ?? null, save: (k, v) => void t.store.set(k, v) },
+      changed: () => {},
+      open: () => {},
+      prepare,
+      viewport: { w: 1440, h: 900 },
+    });
+    expect(again.line).toBe(line);
+  });
+});

@@ -10,7 +10,17 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "Vellum", "width": 1280, "height": 800 }],
+    "windows": [
+      {
+        "title": "Vellum",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1100,
+        "minHeight": 720,
+        "decorations": false,
+        "shadow": true
+      }
+    ],
     "security": { "csp": null }
   },
   "bundle": {

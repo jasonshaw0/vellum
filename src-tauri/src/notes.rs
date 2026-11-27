@@ -181,6 +181,27 @@ pub fn notes_move(dir: State<NotesDir>, from: String, to: String) -> Result<(), 
     fs::rename(a, b).map_err(err)
 }
 
+/// Opens the file manager with a file in the notes folder selected ("Show in notes folder").
+#[tauri::command(async)]
+pub fn notes_reveal(dir: State<NotesDir>, path: String) -> Result<(), String> {
+    let p = resolve(&root(&dir)?, &path)?;
+    if !p.exists() {
+        return Err(format!("missing: {path} does not exist"));
+    }
+    #[cfg(target_os = "windows")]
+    let r = {
+        // explorer.exe wants "/select," and the path as one argument, with backslashes.
+        let mut arg = std::ffi::OsString::from("/select,");
+        arg.push(p.as_os_str());
+        std::process::Command::new("explorer").arg(arg).spawn()
+    };
+    #[cfg(target_os = "macos")]
+    let r = std::process::Command::new("open").arg("-R").arg(&p).spawn();
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let r = std::process::Command::new("xdg-open").arg(p.parent().unwrap_or(&p)).spawn();
+    r.map(|_| ()).map_err(err)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
