@@ -48,7 +48,7 @@ export interface ControllerDeps {
   /** The note changed: schedule a save. */
   changed(): void;
   /** Opens app-level things (the controller never shows them itself). */
-  open(what: "library" | "settings" | "penLab"): void;
+  open(what: "settings" | "penLab"): void;
   /** Builds a drawable stroke; tests pass one that needs no canvas. */
   prepare?: (s: { raw: RawSample[]; pen: PenPreset; seed: number; id?: string }, final: boolean) => PreparedStroke;
   viewport: { w: number; h: number };
@@ -56,6 +56,7 @@ export interface ControllerDeps {
 
 export const STORAGE = {
   strip: "vellum.view.strip",
+  sidebar: "vellum.view.sidebar",
   focus: "vellum.view.focus",
   pageZoom: "vellum.view.pageZoom",
   box: (id: string) => `vellum.view.box.${id}`,
@@ -75,6 +76,8 @@ export class NotebookController {
   strip = $state(false);
   /** Focus: the page alone, with a floating toolbar. */
   focus = $state(false);
+  /** The notebooks sidebar is open (not shown in Focus). */
+  sidebar = $state(false);
   vw = $state(1440);
   vh = $state(900);
   docVersion = $state(0);
@@ -124,6 +127,7 @@ export class NotebookController {
     this.vh = d.viewport.h;
     this.strip = d.storage.load(STORAGE.strip) === "1";
     this.focus = d.storage.load(STORAGE.focus) === "1";
+    this.sidebar = d.storage.load(STORAGE.sidebar) === "1";
     const t = d.settings.current.tools.active;
     if (isWriting(t)) this.lastWriting = t;
     this.cam = { zoom: Number(d.storage.load(STORAGE.pageZoom)) || 1, x: 0, y: 0 };
@@ -151,11 +155,11 @@ export class NotebookController {
     return s === "auto" ? autoScale(this.vw, this.vh) : s;
   }
   get layout(): DeskLayout {
-    return deskLayout({ w: this.vw, h: this.vh }, { strip: this.strip, focus: this.focus }, { stripHeight: this.settings.writing.stripHeight, k: this.k });
+    return deskLayout({ w: this.vw, h: this.vh }, { strip: this.strip, focus: this.focus, sidebar: this.sidebar }, { stripHeight: this.settings.writing.stripHeight, k: this.k });
   }
   /** The strip's layout: it also shapes the box in the other modes, so the box keeps its shape. */
   get stripRect(): Rect {
-    return deskLayout({ w: this.vw, h: this.vh }, { strip: true, focus: this.focus }, { stripHeight: this.settings.writing.stripHeight, k: this.k }).strip!;
+    return deskLayout({ w: this.vw, h: this.vh }, { strip: true, focus: this.focus, sidebar: this.sidebar }, { stripHeight: this.settings.writing.stripHeight, k: this.k }).strip!;
   }
   get sheets(): number {
     void this.docVersion;
@@ -294,6 +298,15 @@ export class NotebookController {
     this.#d.storage.save(STORAGE.strip, on ? "1" : "0");
     if (on) this.#followBox(true);
     else this.cam = { ...this.cam, y: Math.max(this.bounds.top, this.box.y - this.pitch * 3) };
+    this.#clampView();
+  }
+
+  setSidebar(on: boolean): void {
+    if (on === this.sidebar) return;
+    this.router.abort();
+    this.sidebar = on;
+    this.#d.storage.save(STORAGE.sidebar, on ? "1" : "0");
+    if (this.strip) this.#followBox(true);
     this.#clampView();
   }
 
@@ -601,6 +614,12 @@ export class NotebookController {
         if (!this.readonly && this.doc.redo()) this.#afterHistory();
         return true;
       case "library":
+        // The notebooks sidebar; in Focus it brings the desk back first.
+        if (this.focus) {
+          this.setFocus(false);
+          this.setSidebar(true);
+        } else this.setSidebar(!this.sidebar);
+        return true;
       case "settings":
       case "penLab":
         this.router.abort();

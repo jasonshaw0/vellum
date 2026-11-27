@@ -1,6 +1,7 @@
 <script lang="ts">
   // The app header, sitting straight on the desk: wordmark and breadcrumb (with the note's
-  // menu), save status, the writing strip and Focus toggles, Library and Settings, window controls.
+  // menu), the notebooks sidebar toggle, save status, the writing strip and Focus toggles,
+  // Settings, window controls.
   // Its empty space drags the window.
   import WindowControls from "../app/WindowControls.svelte";
   import { dragFromBar } from "../app/window";
@@ -13,13 +14,14 @@
     course: string;
     note: string;
     strip: boolean;
+    sidebar: boolean;
     saveState: "saved" | "saving" | "error";
     savedAt: string;
     saveError: string | null;
     readonly: boolean;
     onstrip(on: boolean): void;
     onfocus(): void;
-    onlibrary(): void;
+    onsidebar(): void;
     onsettings(): void;
     onnotemenu(el: HTMLElement): void;
   }
@@ -31,9 +33,10 @@
 <header class="bar" onpointerdown={dragFromBar}>
   <div class="left">
     <Wordmark />
+    <IconButton icon="sidebar" label="Notebooks (O)" pressed={p.sidebar} onclick={p.onsidebar} size={32} />
     <span class="vl-divider-v" aria-hidden="true"></span>
     <div class="crumbs">
-      <Breadcrumb items={[{ label: p.course, onclick: p.onlibrary }, { label: p.note }]} />
+      <Breadcrumb items={[{ label: p.course, onclick: p.onsidebar }, { label: p.note }]} />
       <IconButton icon="more" label="Note menu" tone="bare" size={32} onclick={(e) => p.onnotemenu(e.currentTarget)} aria-haspopup="menu" />
     </div>
     {#if p.readonly}<span class="readonly" title="This note was made by a newer Vellum">Read-only</span>{/if}
@@ -43,7 +46,6 @@
     <IconButton icon="strip" label="Writing strip (M)" pressed={p.strip} onclick={() => p.onstrip(!p.strip)} size={32} />
     <IconButton icon="expand" label="Focus (F)" onclick={p.onfocus} size={32} />
     <span class="vl-divider-v" aria-hidden="true"></span>
-    <IconButton icon="grid" label="Library" onclick={p.onlibrary} size={32} />
     <IconButton icon="sliders" label="Settings" onclick={p.onsettings} size={32} />
     <WindowControls />
   </div>
@@ -66,7 +68,11 @@
     min-width: 0;
   }
   .left {
-    gap: var(--space-4);
+    gap: var(--space-3);
+  }
+  .left > :global(.vl-iconbtn) {
+    flex: none;
+    margin-left: calc(-1 * var(--space-1));
   }
   .crumbs {
     display: flex;

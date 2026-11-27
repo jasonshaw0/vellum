@@ -11,7 +11,7 @@ const CSS = join(root, "src/styles/tokens.css");
 const TS = join(root, "src/styles/tokens.ts");
 
 /** Bundled font faces (fontsource) come first, so the app never needs the network for type. */
-const BUNDLED = { serif: '"Newsreader Variable"', ui: '"Instrument Sans Variable"', mono: '"IBM Plex Mono"' };
+const BUNDLED = { serif: '"Newsreader Variable"', ui: '"Instrument Sans Variable"', hand: '"Caveat Variable"', mono: '"IBM Plex Mono"' };
 
 export function generate(json) {
   const t = JSON.parse(json);

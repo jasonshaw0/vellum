@@ -83,7 +83,7 @@
   <div class="stepper" role="group" aria-label="Stroke width" class:off={!target}>
     <button type="button" aria-label="Thicker" title="Thicker" disabled={!range || width >= range.max} onclick={() => step(1)}><Icon name="plus" size={14} /></button>
     <output aria-label={target ? `Width ${fmt(width)} millimetres` : "No width"}>
-      {#if target}<b class="tabular">{fmt(width)}</b><small>mm</small>{:else}<small>–</small>{/if}
+      {#if target}<b>{fmt(width)}</b>{:else}<b class="none">–</b>{/if}
     </output>
     <button type="button" aria-label="Thinner" title="Thinner" disabled={!range || width <= range.min} onclick={() => step(-1)}><Icon name="minus" size={14} /></button>
   </div>
@@ -245,23 +245,18 @@
   .stepper button:disabled {
     opacity: 0.4;
   }
+  /* The width, handwritten on the leather. */
   .stepper output {
     display: grid;
     place-items: center;
-    align-content: center;
-    gap: 0;
-    border-radius: 6px;
-    background: var(--paper);
-    color: var(--ui-ink);
+    color: var(--leather-ink);
   }
   .stepper output b {
-    font: 600 16px/18px var(--font-ui);
-    letter-spacing: -0.01em;
+    font: 600 24px/24px var(--font-hand);
+    font-variant-numeric: lining-nums;
   }
-  .stepper output small {
-    font: 500 9px/10px var(--font-ui);
-    letter-spacing: 0.08em;
-    color: var(--ui-muted);
+  .stepper output .none {
+    color: var(--leather-muted);
   }
   .off {
     opacity: 0.45;

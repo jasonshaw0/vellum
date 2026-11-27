@@ -2,7 +2,7 @@
   // The writing screen: the desk with the top bar, the tool case, the page and its map; the
   // writing strip when it is out (M); Focus (F) shows the page alone with a small floating
   // toolbar. Behaviour lives in NotebookController; this wires it to the DOM.
-  import { onMount, untrack } from "svelte";
+  import { onMount, untrack, type Snippet } from "svelte";
   import { isTauri } from "@tauri-apps/api/core";
   import type { InkRef } from "../../ink/inks";
   import { attachPenCapture } from "../../input/capture";
@@ -50,8 +50,12 @@
     savedAt: string;
     /** App-level things cover the notebook (Library, a dialog): keys wait, the pen is a pointer. */
     blocked: boolean;
-    onopen(what: "library" | "settings" | "penLab"): void;
+    onopen(what: "settings" | "penLab"): void;
     onnote(a: NoteMenuAction): void;
+    /** The notebooks sidebar's contents (the App owns the notebooks). */
+    sidebar: Snippet;
+    /** The open note is gone: the sidebar stays out until another is open. */
+    forceSidebar: boolean;
   }
   let p: Props = $props();
 
@@ -78,6 +82,11 @@
   $effect(() => {
     void [ctl.env.aspect, ctl.env.spacing, ctl.env.top];
     untrack(() => ctl.syncEnv());
+  });
+
+  // With the open note gone, the sidebar is the way to another one.
+  $effect(() => {
+    if (p.forceSidebar) untrack(() => ctl.setSidebar(true));
   });
 
   // ---------- paint ----------
@@ -372,18 +381,25 @@
           course={p.course.name}
           note={p.noteTitle}
           strip={ctl.strip}
+          sidebar={ctl.sidebar}
           saveState={p.saveError ? "error" : "saved"}
           savedAt={p.savedAt}
           saveError={p.saveError}
           readonly={ctl.readonly}
           onstrip={(on) => ctl.setStrip(on)}
           onfocus={() => ctl.setFocus(true)}
-          onlibrary={() => ctl.run("library")}
+          onsidebar={() => ctl.run("library")}
           onsettings={() => ctl.run("settings")}
           onnotemenu={(el) => (menu = anchorOf(el))}
         />
       </div>
     </div>
+    {#if layout.sidebar}
+      {@const sb = layout.sidebar}
+      <div class="chrome sidebar" style:left="{sb.x}px" style:top="{sb.y}px" style:width="{sb.w / k}px" style:height="{sb.h / k}px" style:zoom={k}>
+        {@render p.sidebar()}
+      </div>
+    {/if}
     {#if layout.rail}
       <div class="chrome" style:left="{layout.rail.x}px" style:top="{layout.rail.y}px">
         <!-- Shrinks to fit a short window (or one with the strip out). -->
@@ -540,6 +556,9 @@
   .chrome {
     position: absolute;
     z-index: 3;
+  }
+  .chrome.sidebar {
+    z-index: 4;
   }
   /* Only the strip's controls take the pen; the rest of its frame lets it through. */
   .see-through {

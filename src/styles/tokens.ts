@@ -111,7 +111,7 @@ export const INK_TOKENS = ["navy","carbon","oxblood","fir","brass","vermilion","
 export const FONTS = {
  "serif": "\"Newsreader Variable\", \"Newsreader\", \"Iowan Old Style\", Georgia, serif",
  "ui": "\"Instrument Sans Variable\", \"Instrument Sans\", \"Segoe UI\", system-ui, sans-serif",
- "hand": "\"Caveat\", \"Segoe Print\", cursive",
+ "hand": "\"Caveat Variable\", \"Caveat\", \"Segoe Print\", cursive",
  "mono": "\"IBM Plex Mono\", ui-monospace, Consolas, monospace"
 } as const;
 /** Page geometry at 1×, in page units (CSS px at 100% zoom). */

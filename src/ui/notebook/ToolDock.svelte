@@ -102,7 +102,7 @@
     <span class="sep" aria-hidden="true"></span>
     <div class="width" role="group" aria-label="Stroke width" class:off={!target}>
       <button type="button" aria-label="Thinner" title="Thinner" disabled={!range || width <= range.min} onclick={() => step(-1)}><Icon name="minus" size={13} /></button>
-      <output class="tabular" aria-label={target ? `Width ${fmt(width)} mm` : "No width"}>{target ? fmt(width) : "–"}</output>
+      <output aria-label={target ? `Width ${fmt(width)} mm` : "No width"}>{target ? fmt(width) : "–"}</output>
       <button type="button" aria-label="Thicker" title="Thicker" disabled={!range || width >= range.max} onclick={() => step(1)}><Icon name="plus" size={13} /></button>
     </div>
     <button
@@ -281,7 +281,7 @@
   output {
     min-width: 30px;
     text-align: center;
-    font: 600 12px/16px var(--font-ui);
+    font: 600 20px/20px var(--font-hand);
   }
   .ink {
     appearance: none;

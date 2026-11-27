@@ -16,3 +16,6 @@ design/*
 !design/ds/
 design/ds/*
 !design/ds/tokens.json
+
+# Agent notes for this machine (not published)
+CLAUDE.md

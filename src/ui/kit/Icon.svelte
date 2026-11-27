@@ -45,6 +45,7 @@
     pen: ["M11.5 3.5 16.5 8.5 10 15 4 16 5 10z", "M5 10l5 5", "M9.25 9.25h.01", "M4 16l5.25-5.25"],
     "arrow-left": ["M16 10H4", "M9 5l-5 5 5 5"],
     strip: ["M2.75 11.5h14.5v5H2.75z", "M2.75 4h14.5", "M2.75 7.5h9"],
+    sidebar: ["M3 4h14v12H3z", "M8 4v12", "M4.75 7h1.5", "M4.75 9.5h1.5"],
     grip: ["M7.5 5h.01", "M12.5 5h.01", "M7.5 10h.01", "M12.5 10h.01", "M7.5 15h.01", "M12.5 15h.01"],
   } as const;
   export type IconName = keyof typeof ICON_PATHS;

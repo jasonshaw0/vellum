@@ -2,7 +2,7 @@
 :root {
   --font-serif: "Newsreader Variable", "Newsreader", "Iowan Old Style", Georgia, serif;
   --font-ui: "Instrument Sans Variable", "Instrument Sans", "Segoe UI", system-ui, sans-serif;
-  --font-hand: "Caveat", "Segoe Print", cursive;
+  --font-hand: "Caveat Variable", "Caveat", "Segoe Print", cursive;
   --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
   --space-1: 4px;
   --space-2: 8px;

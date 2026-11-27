@@ -66,7 +66,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: "moveUp", label: "Move up", group: "Box" },
   { id: "moveDown", label: "Move down", group: "Box" },
   { id: "pan", label: "Pan with pen (hold)", group: "Box", hold: true },
-  { id: "library", label: "Library", group: "App" },
+  { id: "library", label: "Notebooks sidebar", group: "App" },
   { id: "settings", label: "Settings", group: "App" },
   { id: "penLab", label: "Pen Lab", group: "App" },
 ];

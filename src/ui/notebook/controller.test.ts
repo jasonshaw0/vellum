@@ -234,9 +234,19 @@ describe("NotebookController", () => {
   });
 
   it("opens app things through its owner", () => {
-    t.c.run("library");
     t.c.run("settings");
-    expect(t.opened).toEqual(["library", "settings"]);
+    expect(t.opened).toEqual(["settings"]);
+  });
+
+  it("toggles the notebooks sidebar, which moves the page over", () => {
+    const x = t.c.layout.pageArea.x;
+    t.c.run("library");
+    expect(t.c.sidebar).toBe(true);
+    expect(t.c.layout.sidebar).not.toBeNull();
+    expect(t.c.layout.pageArea.x).toBeGreaterThan(x);
+    t.c.run("library");
+    expect(t.c.sidebar).toBe(false);
+    expect(t.c.layout.pageArea.x).toBe(x);
   });
 
   it("remembers the mode and the box per note", () => {

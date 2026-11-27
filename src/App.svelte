@@ -16,7 +16,7 @@
   import PromptDialog from "./ui/app/PromptDialog.svelte";
   import Welcome from "./ui/app/Welcome.svelte";
   import type { LibraryAction, NoteMenuAction } from "./notes/actions";
-  import LibraryView from "./ui/library/Library.svelte";
+  import Sidebar from "./ui/library/Sidebar.svelte";
   import WritingScreen from "./ui/notebook/WritingScreen.svelte";
   import PenLab from "./ui/penLab/PenLab.svelte";
   import Settings from "./ui/settings/Settings.svelte";
@@ -53,7 +53,6 @@
   let settingsError: string | null = $state(null);
   const saveError = $derived(pageError ?? pensError ?? settingsError);
 
-  let libraryOpen = $state(false);
   let libraryError: string | null = $state(null);
   let dialog: DialogSpec | null = $state.raw(null);
   /** Settings or the Pen Lab (the Pen Lab is for one tool of the case). */
@@ -129,7 +128,6 @@
     page = null;
     pensSaver = settingsSaver = null;
     pageError = pensError = settingsError = null;
-    libraryOpen = false;
   }
 
   type Opened = { ok: true } | { ok: false; reason: string; offer: string | null };
@@ -275,10 +273,7 @@
   // ---------- pages and the Library ----------
   async function openPage(id: string): Promise<void> {
     const lib = library!, s = store!;
-    if (page?.id === id) {
-      libraryOpen = false;
-      return;
-    }
+    if (page?.id === id) return;
     if (page && !(await page.flush())) {
       libraryError = `The open page can't be saved (${saveError ?? "could not write"}), so it stays open.`;
       return;
@@ -289,7 +284,6 @@
       pageError = null;
       page = next;
       save(lastPageKey(folder), id);
-      libraryOpen = false;
       libVersion++;
     } catch (e) {
       libraryError = `Couldn't open the page: ${errorReason(e)}.`;
@@ -433,11 +427,8 @@
     }
   }
 
-  function openFromNotebook(what: "library" | "settings" | "penLab") {
-    if (what === "library") {
-      libraryError = null;
-      libraryOpen = true;
-    } else if (what === "settings") panel = { kind: "settings" };
+  function openFromNotebook(what: "settings" | "penLab") {
+    if (what === "settings") panel = { kind: "settings" };
     else {
       const active = settings?.current.tools.active;
       panel = { kind: "penLab", tool: active && active !== "eraser" && active !== "lasso" ? active : "fountain" };
@@ -525,21 +516,13 @@
       blocked={dialog !== null || pageGone || prompt !== null}
       onopen={openFromNotebook}
       onnote={noteAction}
-    />
+      forceSidebar={pageGone}
+    >
+      {#snippet sidebar()}
+        <Sidebar courses={libraryCourses} openPageId={page!.id} notices={library!.notices} error={libraryError} onopen={openPage} onaction={libraryAction} />
+      {/snippet}
+    </WritingScreen>
   {/key}
-  {#if libraryOpen}
-    <LibraryView
-      courses={libraryCourses}
-      openPageId={page.id}
-      notices={library.notices}
-      error={libraryError}
-      onopen={openPage}
-      onaction={libraryAction}
-      onclose={() => {
-        if (!pageGone) libraryOpen = false;
-      }}
-    />
-  {/if}
   {#if panel?.kind === "settings"}
     <Settings
       {settings}
