@@ -152,7 +152,7 @@
     { label: "Rename note", icon: "rename", hint: "F2", onselect: () => p.onnote({ kind: "rename" }), disabled: ctl.readonly },
     { label: "Duplicate note", icon: "copy", onselect: () => p.onnote({ kind: "duplicate" }), disabled: ctl.readonly },
     {
-      label: "Move to course",
+      label: "Move to notebook",
       icon: "move",
       disabled: ctl.readonly || p.courses.length < 2,
       submenu: p.courses.filter((c) => c.id !== p.course.id && !c.readonly).map((c) => ({ label: c.name, icon: "book" as const, onselect: () => p.onnote({ kind: "moveTo", courseId: c.id }) })),
