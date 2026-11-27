@@ -10,12 +10,28 @@
   import type { NoteMenuAction } from "../../notes/actions";
   import type { Course } from "../../notes/library";
   import type { PageSession } from "../../notes/pageSession";
-  import { folioDate } from "../../paper/sheetPaint";
   import type { PresetStore } from "../../pens/store";
   import { LIMITS } from "../../settings/defaults";
-  import type { ToolKind } from "../../settings/types";
+  import { MAX_TOOLS } from "../../settings/defaults";
+  import type { EraserItem, LassoItem, ToolItem } from "../../settings/types";
   import { COLORS, FONTS } from "../../styles/tokens";
-  import { isWriting, pushCustomInk, setSlotInk, setSlotWidth, TOOL_LABELS } from "../../tools/slots";
+  import {
+    addItem,
+    duplicateItem,
+    isEraser,
+    isLasso,
+    isPen,
+    itemById,
+    itemLabel,
+    moveItem,
+    pushCustomInk,
+    removeItem,
+    setItemInk,
+    setItemWidth,
+    TOOL_KINDS,
+    TOOL_LABELS,
+    updateItem,
+  } from "../../tools/slots";
   import { mustPrevent, resolveKey } from "../../view/keys";
   import { inRect } from "../../view/layout";
   import { BASELINE } from "../../view/zoomBox";
@@ -34,7 +50,7 @@
   import SheetView, { type SheetPaint } from "./SheetView.svelte";
   import ToolDock from "./ToolDock.svelte";
   import ToolOptions from "./ToolOptions.svelte";
-  import ToolRail, { RAIL_HEIGHT } from "./ToolRail.svelte";
+  import ToolRail, { railHeight } from "./ToolRail.svelte";
   import TopBar from "./TopBar.svelte";
   import WritingStrip from "./WritingStrip.svelte";
 
@@ -102,18 +118,17 @@
       eyebrow: C.oxblood,
       folio: C["ui-muted"],
     },
-    header: {
-      eyebrow: p.noteTitle,
-      subject: p.course.name,
-      date: folioDate(new Date(p.noteCreated)),
-      folio: `p. ${ctl.sheet + 1}`,
-    },
+    // The note's title, notebook, date and page number are in the top bar and page map.
+    header: null,
     scale: 1,
     fonts: { ui: FONTS.ui, serif: FONTS.serif },
   });
 
   const overlayState: OverlayState = $derived({
     theme,
+    paper: paint.colors.paper,
+    hoverOn: ctl.hoverOn,
+    stripGuide: s.writing.stripGuide,
     box: ctl.box,
     hover: ctl.penWriting ? ctl.hover : null,
     tool: ctl.tool,
@@ -127,10 +142,14 @@
   });
   const pageOverlay = $derived.by(() => {
     const o = overlayState;
-    if (ctl.strip) return (ctx: CanvasRenderingContext2D, v: Parameters<typeof paintTools>[1]) => paintPageOverlay(ctx, v, o);
     return (ctx: CanvasRenderingContext2D, v: Parameters<typeof paintTools>[1]) => {
-      paintNib(ctx, v, o);
-      paintTools(ctx, v, o);
+      if (ctl.strip) paintPageOverlay(ctx, v, o);
+      // The pen can write on the page with the strip out too: its cursor and tools show here
+      // when it is over the page.
+      if (o.hoverOn !== "strip") {
+        paintNib(ctx, v, o);
+        paintTools(ctx, v, o);
+      }
     };
   });
   const stripOverlay = $derived.by(() => {
@@ -140,24 +159,81 @@
   const local = <T extends { rect: { x: number; y: number; w: number; h: number } }>(v: T): T => ({ ...v, rect: { ...v.rect, x: 0, y: 0 } });
 
   // ---------- tools ----------
-  let picker: { anchor: Anchor; kind: ToolKind } | null = $state(null);
-  /** The eraser's or lasso's options, open beside it. */
-  let toolOpts: { kind: "eraser" | "lasso"; anchor: Anchor; placement: "right" | "above" } | null = $state(null);
-  function setInk(ink: InkRef) {
-    const t = ctl.applyKind ?? ctl.tool;
-    if (!isWriting(t)) return;
+  /** The ink picker, for a pen (by id). */
+  let picker: { anchor: Anchor; id: string } | null = $state(null);
+  /** An eraser's or lasso's options, open beside it. */
+  let toolOpts: { id: string; anchor: Anchor; placement: "right" | "above" } | null = $state(null);
+  /** A tool's menu (right-click) or the add-a-tool menu. */
+  let toolMenu: { anchor: Anchor; items: MenuItem[]; label: string } | null = $state(null);
+  /** The tool the case's stepper and inks act on: the pen Apply would use, or the one in hand. */
+  const shownId = $derived(ctl.applyItem?.id ?? ctl.activeId);
+  const newId = () => `tool-${crypto.randomUUID().slice(0, 8)}`;
+  function editTools(fn: (t: typeof s.tools) => typeof s.tools) {
     p.settings.update((x) => {
-      x.tools = setSlotInk(x.tools, t, ink);
-      if (ink.startsWith("#")) x.tools = pushCustomInk(x.tools, ink);
+      x.tools = fn($state.snapshot(x.tools) as typeof s.tools);
+    });
+  }
+  function setInk(ink: InkRef) {
+    const id = shownId;
+    editTools((t) => {
+      const next = setItemInk(t, id, ink);
+      return ink.startsWith("#") ? pushCustomInk(next, ink) : next;
     });
   }
   function setWidth(mm: number) {
-    const t = ctl.applyKind ?? ctl.tool;
-    if (!isWriting(t) && t !== "eraser") return;
-    p.settings.update((x) => {
-      x.tools = setSlotWidth(x.tools, t, mm);
-    });
+    const id = shownId;
+    editTools((t) => setItemWidth(t, id, mm));
   }
+  const addItems = (): MenuItem[] =>
+    TOOL_KINDS.map((k) => ({
+      label: TOOL_LABELS[k],
+      onselect: () => {
+        ctl.router.abort();
+        editTools((t) => addItem(t, k, newId()));
+      },
+    }));
+  function openAdd(el: HTMLElement) {
+    toolMenu = { anchor: anchorOf(el), label: "Add a tool", items: addItems() };
+  }
+  function openToolMenu(id: string, el: HTMLElement) {
+    const tools = s.tools;
+    const t = itemById(tools, id);
+    if (!t) return;
+    const i = tools.items.indexOf(t);
+    const full = tools.items.length >= MAX_TOOLS;
+    toolMenu = {
+      anchor: anchorOf(el),
+      label: itemLabel(tools, t),
+      items: [
+        isPen(t)
+          ? { label: "Tune in the Pen Lab", icon: "tune", onselect: () => (ctl.setTool(id), ctl.run("penLab")) }
+          : { label: "Options", icon: "sliders", onselect: () => (ctl.setTool(id), (toolOpts = { id, anchor: anchorOf(el), placement: ctl.focus ? "above" : "right" })) },
+        { label: "Duplicate", icon: "copy", disabled: full, onselect: () => editTools((x) => duplicateItem(x, id, newId())) },
+        { label: "Move up", icon: "chevron-up", disabled: i === 0, onselect: () => editTools((x) => moveItem(x, id, i - 1)) },
+        { label: "Move down", icon: "chevron-down", disabled: i === tools.items.length - 1, onselect: () => editTools((x) => moveItem(x, id, i + 1)) },
+        { label: "Add a tool", icon: "plus", disabled: full, submenu: addItems() },
+        {
+          label: "Remove from the case",
+          icon: "trash",
+          danger: true,
+          divider: true,
+          disabled: tools.items.length <= 1,
+          onselect: () => {
+            ctl.router.abort();
+            editTools((x) => removeItem(x, id));
+          },
+        },
+      ],
+    };
+  }
+  const optsItem = $derived.by(() => {
+    const t = toolOpts ? itemById(s.tools, toolOpts.id) : undefined;
+    return t && (isEraser(t) || isLasso(t)) ? t : null;
+  });
+  const pickerItem = $derived.by(() => {
+    const t = picker ? itemById(s.tools, picker.id) : undefined;
+    return t && isPen(t) ? t : null;
+  });
 
   // ---------- the Focus toolbar: where it floats, and whether it is folded ----------
   const DOCK_KEY = "vellum.focus.dock";
@@ -328,7 +404,10 @@
   const sheetRect = $derived(ctl.sheetRect);
   const below = $derived(Math.min(2, ctl.sheets - ctl.sheet - 1));
   const advanceKey = $derived(keys.advance[0]?.key === " " ? "Space" : (keys.advance[0]?.key ?? "Space"));
-  const applyLabel = $derived(TOOL_LABELS[ctl.applyKind ?? ctl.lastWriting]);
+  const applyLabel = $derived.by(() => {
+    const t: ToolItem | undefined = ctl.applyItem ?? itemById(s.tools, ctl.lastPen);
+    return t ? itemLabel(s.tools, t) : "pen";
+  });
 </script>
 
 <div class="desk" class:focus={ctl.focus}>
@@ -406,17 +485,18 @@
     {#if layout.rail}
       <div class="chrome" style:left="{layout.rail.x}px" style:top="{layout.rail.y}px">
         <!-- Shrinks to fit a short window (or one with the strip out). -->
-        <div class="zoomed" style:zoom={k * Math.min(1, layout.rail.h / (RAIL_HEIGHT * k))}>
+        <div class="zoomed" style:zoom={k * Math.min(1, layout.rail.h / (railHeight(s.tools.items.length) * k))}>
           <ToolRail
             tools={s.tools}
-            active={ctl.tool}
-            applyKind={ctl.applyKind}
-            onpick={(t) => ctl.pick(t)}
+            applyId={ctl.applyItem?.id ?? null}
+            onpick={(id) => ctl.pick(id)}
             onink={setInk}
             onwidth={setWidth}
-            oncustomink={(el) => (picker = { anchor: anchorOf(el), kind: ctl.applyKind ?? ctl.tool })}
+            oncustomink={(el) => (picker = { anchor: anchorOf(el), id: shownId })}
             onlab={() => ctl.run("penLab")}
-            onoptions={(kind, el) => (toolOpts = { kind, anchor: anchorOf(el), placement: "right" })}
+            onoptions={(id, el) => (toolOpts = { id, anchor: anchorOf(el), placement: "right" })}
+            onmenu={openToolMenu}
+            onadd={openAdd}
           />
         </div>
       </div>
@@ -454,15 +534,15 @@
       <div class="zoomed" style:zoom={k}>
         <ToolDock
           tools={s.tools}
-          active={ctl.tool}
-          applyKind={ctl.applyKind}
+          applyId={ctl.applyItem?.id ?? null}
           folded={!ctl.dockOpen}
-          onpick={(t) => ctl.pick(t)}
+          onpick={(id) => ctl.pick(id)}
           onink={setInk}
           onwidth={setWidth}
-          oncustomink={(el) => (picker = { anchor: anchorOf(el), kind: ctl.applyKind ?? ctl.tool })}
+          oncustomink={(el) => (picker = { anchor: anchorOf(el), id: shownId })}
           onlab={() => ctl.run("penLab")}
-          onoptions={(kind, el) => (toolOpts = { kind, anchor: anchorOf(el), placement: "above" })}
+          onoptions={(id, el) => (toolOpts = { id, anchor: anchorOf(el), placement: "above" })}
+          onmenu={openToolMenu}
           onfold={(f) => {
             ctl.dockOpen = !f;
             saveDock();
@@ -492,33 +572,24 @@
   {/if}
 </div>
 
-{#if toolOpts?.kind === "eraser"}
+{#if toolOpts && optsItem}
   <ToolOptions
-    kind="eraser"
+    item={optsItem}
+    title={itemLabel(s.tools, optsItem)}
     anchor={toolOpts.anchor}
     placement={toolOpts.placement}
-    mode={s.tools.eraserMode}
-    onmode={(m) => ctl.setEraserMode(m)}
+    onchange={(it: EraserItem | LassoItem) => editTools((t) => updateItem(t, it.id, () => it))}
     canClear={!ctl.readonly && ctl.doc.strokes.length > 0}
     onclear={() => ctl.clearSheet()}
     onclose={() => (toolOpts = null)}
   />
-{:else if toolOpts?.kind === "lasso"}
-  <ToolOptions
-    kind="lasso"
-    anchor={toolOpts.anchor}
-    placement={toolOpts.placement}
-    mode={s.tools.lassoMode}
-    onmode={(m) => ctl.setLassoMode(m)}
-    onclose={() => (toolOpts = null)}
-  />
 {/if}
 
-{#if picker && isWriting(picker.kind)}
+{#if picker && pickerItem}
   <InkPicker
     anchor={picker.anchor}
-    tool={TOOL_LABELS[picker.kind]}
-    current={s.tools.slots[picker.kind].ink}
+    tool={itemLabel(s.tools, pickerItem)}
+    current={pickerItem.ink}
     custom={s.tools.customInks}
     {theme}
     onpick={(ink) => {
@@ -527,6 +598,9 @@
     }}
     onclose={() => (picker = null)}
   />
+{/if}
+{#if toolMenu}
+  <Menu items={toolMenu.items} anchor={toolMenu.anchor} label={toolMenu.label} align="start" onclose={() => (toolMenu = null)} />
 {/if}
 {#if menu}
   <Menu items={menuItems} anchor={menu} label="Note" align="start" onclose={() => (menu = null)} />

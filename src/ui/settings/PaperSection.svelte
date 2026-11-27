@@ -65,9 +65,11 @@
     <ZoomStepper value={paper.pitch / 4} min={LIMITS.pitch[0] / 4} max={LIMITS.pitch[1] / 4} step={1} onchange={(v) => set((p) => (p.pitch = Math.round(v * 4)))} />
   </div>
 </Row>
-<Row label="Margin line" hint="A red rule down the left of each page.">
-  <Toggle label="Margin line" checked={paper.marginLine} onchange={(v) => set((p) => (p.marginLine = v))} />
-</Row>
+{#if paper.pattern === "ruled"}
+  <Row label="Margin line" hint="A red rule down the left of each lined page.">
+    <Toggle label="Margin line" checked={paper.marginLine} onchange={(v) => set((p) => (p.marginLine = v))} />
+  </Row>
+{/if}
 <Row label="Paper for new notes" hint="Notes keep the paper they were made with.">
   <SegmentedControl label="Paper size" size="sm" value={paper.size} onchange={(v) => set((p) => (p.size = v))} options={PAPER_SIZES.map((s) => ({ value: s, label: PAPER_SIZE_LABELS[s] }))} />
 </Row>

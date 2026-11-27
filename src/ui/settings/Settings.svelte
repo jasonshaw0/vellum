@@ -6,7 +6,6 @@
   // Settings: a two-pane sheet over the blurred notebook. Every change applies (and is
   // saved) as it is made; the pen is a pointer while this is open.
   import type { PresetStore } from "../../pens/store";
-  import type { WritingKind } from "../../settings/types";
   import { ACTIONS } from "../../keys/actions";
   import Icon, { type IconName } from "../kit/Icon.svelte";
   import IconButton from "../kit/IconButton.svelte";
@@ -27,7 +26,7 @@
     pensVersion: number;
     notesFolder: string;
     onchangefolder(): void;
-    onopenlab(kind: WritingKind): void;
+    onopenlab(toolId: string): void;
     onclose(): void;
   }
   let { settings, pens, pensVersion, notesFolder, onchangefolder, onopenlab, onclose }: Props = $props();

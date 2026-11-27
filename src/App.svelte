@@ -21,8 +21,7 @@
   import PenLab from "./ui/penLab/PenLab.svelte";
   import Settings from "./ui/settings/Settings.svelte";
   import { createSettingsStore, type SettingsStore } from "./ui/settings/store.svelte";
-  import type { WritingKind } from "./settings/types";
-  import { dropMissingPresets } from "./tools/slots";
+  import { activeItem, dropMissingPresets, isPen } from "./tools/slots";
   import { pageFile } from "./notes/paths";
   import { load, save } from "./ui/storage";
 
@@ -56,7 +55,7 @@
   let libraryError: string | null = $state(null);
   let dialog: DialogSpec | null = $state.raw(null);
   /** Settings or the Pen Lab (the Pen Lab is for one tool of the case). */
-  let panel: { kind: "settings" } | { kind: "penLab"; tool: WritingKind } | null = $state(null);
+  let panel: { kind: "settings" } | { kind: "penLab"; tool: string } | null = $state(null);
   let prompt: { title: string; label: string; initial: string; confirm: string; submit: (t: string) => void } | null = $state(null);
   /** Bumps when the pens change, so lists of them redraw. */
   let pensVersion = $state(0);
@@ -430,8 +429,10 @@
   function openFromNotebook(what: "settings" | "penLab") {
     if (what === "settings") panel = { kind: "settings" };
     else {
-      const active = settings?.current.tools.active;
-      panel = { kind: "penLab", tool: active && active !== "eraser" && active !== "lasso" ? active : "fountain" };
+      const tools = settings?.current.tools;
+      const active = tools ? activeItem(tools) : null;
+      const pen = active && isPen(active) ? active : tools?.items.find(isPen);
+      panel = { kind: "penLab", tool: pen?.id ?? "" };
     }
   }
 
@@ -540,7 +541,7 @@
     <PenLab
       {pens}
       {settings}
-      kind={panel.tool}
+      toolId={panel.tool}
       onpenschange={() => {
         pensVersion++;
         pensSaver?.schedule();

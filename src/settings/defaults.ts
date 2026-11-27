@@ -1,16 +1,26 @@
 import { LINE_SPACING } from "../engine/constants";
 import { DEFAULT_BINDINGS } from "../keys/binding";
-import type { Settings, SlotSettings, WritingKind } from "./types";
+import type { EraserItem, LassoItem, PenItem, Settings, ToolItem, WritingKind } from "./types";
 
 export const WRITING_KINDS: readonly WritingKind[] = ["fountain", "fineliner", "brush", "pencil", "highlighter"];
 
-export const DEFAULT_SLOTS: Record<WritingKind, SlotSettings> = {
-  fountain: { preset: "builtin:fountain", ink: "navy", mm: 0.6 },
+/** A new pen of each kind: its built-in preset, ink and width. */
+export const PEN_DEFAULTS: Record<WritingKind, Omit<PenItem, "id" | "kind">> = {
+  fountain: { preset: "builtin:fountain", ink: "blue", mm: 0.6 },
   fineliner: { preset: "builtin:fineliner", ink: "carbon", mm: 0.4 },
   brush: { preset: "builtin:brush", ink: "oxblood", mm: 1 },
   pencil: { preset: "builtin:pencil", ink: "grey", mm: 0.5 },
   highlighter: { preset: "builtin:highlighter", ink: "highlight", mm: 5 },
 };
+export const ERASER_DEFAULTS: Omit<EraserItem, "id" | "kind"> = { mm: 3, mode: "pixel", backAfter: false };
+export const LASSO_DEFAULTS: Omit<LassoItem, "id" | "kind"> = { mode: "free", backAfter: false };
+
+/** The case as it comes: one of each tool (ids are the kinds). */
+export const DEFAULT_ITEMS: ToolItem[] = [
+  ...WRITING_KINDS.map((k): PenItem => ({ id: k, kind: k, ...PEN_DEFAULTS[k] })),
+  { id: "eraser", kind: "eraser", ...ERASER_DEFAULTS },
+  { id: "lasso", kind: "lasso", ...LASSO_DEFAULTS },
+];
 
 /** How many width presets each tool has (Alt+1…). */
 export const SIZE_PRESETS = 5;
@@ -27,9 +37,9 @@ export const DEFAULT_SIZES: Record<WritingKind | "eraser", number[]> = {
 export const DEFAULT_SETTINGS: Settings = {
   version: 2,
   paper: { pattern: "ruled", paperColor: "auto", lineColor: "auto", lineStrength: 1, pitch: LINE_SPACING, marginLine: true, size: "a4" },
-  writing: { stripLines: 1.6, stripHeight: 0.22, advanceZone: 0.25, advanceStep: 0.6, advanceOnLift: true },
+  writing: { stripLines: 1.6, stripHeight: 0.22, advanceZone: 0.25, advanceStep: 0.6, advanceOnLift: true, stripGuide: false },
   keys: DEFAULT_BINDINGS,
-  tools: { slots: DEFAULT_SLOTS, active: "fountain", eraserMm: 3, eraserMode: "pixel", lassoMode: "free", sizes: DEFAULT_SIZES, customInks: [] },
+  tools: { items: DEFAULT_ITEMS, active: "fountain", sizes: DEFAULT_SIZES, customInks: [] },
   appearance: { theme: "light", cursor: "dot", uiScale: "auto" },
 };
 
@@ -55,3 +65,5 @@ export const WIDTH_MM: Record<WritingKind | "eraser", { min: number; max: number
 };
 
 export const MAX_CUSTOM_INKS = 8;
+/** At most this many tools in the case. */
+export const MAX_TOOLS = 16;

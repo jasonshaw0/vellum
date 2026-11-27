@@ -35,11 +35,36 @@ describe("parseSettings", () => {
         customInks: [...Array(12).fill("#112233").map((c, i) => c.slice(0, 6) + i), 5],
       },
     });
-    expect(s.tools.slots.fountain).toEqual({ preset: "user:x", ink: "teal", mm: 3 });
-    expect(s.tools.slots.brush.ink).toBe("#abcdef");
-    expect(s.tools.slots.pencil.ink).toBe("grey");
+    const byId = (id: string) => s.tools.items.find((t) => t.id === id);
+    // The seven fixed slots of older files become the case, in order.
+    expect(s.tools.items.map((t) => t.kind)).toEqual(["fountain", "fineliner", "brush", "pencil", "highlighter", "eraser", "lasso"]);
+    expect(byId("fountain")).toEqual({ id: "fountain", kind: "fountain", preset: "user:x", ink: "teal", mm: 3 });
+    expect(byId("brush")).toMatchObject({ ink: "#abcdef" });
+    expect(byId("pencil")).toMatchObject({ ink: "grey" });
     expect(s.tools.active).toBe("fountain");
     expect(s.tools.customInks).toHaveLength(8);
+  });
+
+  it("reads a case of any tools, dropping what is not a tool and keeping ids unique", () => {
+    const s = parseSettings({
+      version: 2,
+      tools: {
+        items: [
+          { id: "a", kind: "fineliner", ink: "oxblood", mm: 0.4 },
+          { id: "a", kind: "fineliner", ink: "blue" },
+          { id: "e", kind: "eraser", mode: "stroke", backAfter: true, mm: 99 },
+          { id: "x", kind: "laser" },
+          { kind: "lasso", mode: "rect" },
+        ],
+        active: "e",
+      },
+    });
+    expect(s.tools.items.map((t) => t.kind)).toEqual(["fineliner", "fineliner", "eraser", "lasso"]);
+    expect(new Set(s.tools.items.map((t) => t.id)).size).toBe(4);
+    expect(s.tools.items[2]).toEqual({ id: "e", kind: "eraser", mode: "stroke", backAfter: true, mm: 20 });
+    expect(s.tools.items[3]).toMatchObject({ mode: "rect", backAfter: false });
+    expect(s.tools.active).toBe("e");
+    expect(parseSettings({ version: 2, tools: { items: [] } }).tools.items).toHaveLength(7);
   });
   it("keeps the paper, writing and keys of a version 1 file, and resets its tools and theme", () => {
     const s = parseSettings({ version: 1, paper: { spacing: 64, paperColor: "#ffffff" }, tools: { pinned: ["a"] }, appearance: { theme: "dark" } });

@@ -2,10 +2,10 @@
   // The floating toolbar in Focus, kept small: a grip to drag it anywhere (double-press to
   // send it home), the seven tools standing in a narrow pocket, the width stepper and the
   // current ink (which opens the palette). Folded, it is just the grip and the tool in hand.
-  import { CASE_INKS, inkCss, inkLabel, type InkRef } from "../../ink/inks";
+  import { caseInks, inkCss, inkLabel, type InkRef } from "../../ink/inks";
   import { WIDTH_MM } from "../../settings/defaults";
-  import type { ToolKind, ToolSettings, WritingKind } from "../../settings/types";
-  import { isWriting, SLOT_ORDER, slotWidth, TOOL_LABELS } from "../../tools/slots";
+  import type { ToolItem, ToolSettings } from "../../settings/types";
+  import { activeItem, isPen, itemById, itemLabel, itemWidth } from "../../tools/slots";
   import CustomSwatch from "../kit/CustomSwatch.svelte";
   import Icon from "../kit/Icon.svelte";
   import InkSwatch from "../kit/InkSwatch.svelte";
@@ -14,15 +14,16 @@
 
   interface Props {
     tools: ToolSettings;
-    active: ToolKind;
-    applyKind: WritingKind | null;
+    applyId: string | null;
     folded: boolean;
-    onpick(kind: ToolKind): void;
+    onpick(id: string): void;
     onink(ink: InkRef): void;
     onwidth(mm: number): void;
     oncustomink(el: HTMLElement): void;
-    onlab(kind: WritingKind): void;
-    onoptions(kind: "eraser" | "lasso", el: HTMLElement): void;
+    onlab(id: string): void;
+    onoptions(id: string, el: HTMLElement): void;
+    /** A tool's menu (right-click): duplicate, move, remove, add. */
+    onmenu(id: string, el: HTMLElement): void;
     onfold(folded: boolean): void;
     /** Drag by the grip: the pointer's movement in screen pixels since the press. */
     ondrag(dx: number, dy: number, done: boolean): void;
@@ -30,19 +31,19 @@
   }
   let p: Props = $props();
 
-  const shown = $derived(p.applyKind ?? p.active);
-  const target: WritingKind | "eraser" | null = $derived(isWriting(shown) ? shown : shown === "eraser" ? "eraser" : null);
+  const shown: ToolItem = $derived((p.applyId ? itemById(p.tools, p.applyId) : undefined) ?? activeItem(p.tools));
+  const target = $derived(shown.kind === "lasso" ? null : shown.kind);
   const range = $derived(target ? WIDTH_MM[target] : null);
-  const width = $derived(target ? slotWidth(target, p.tools) : 0);
-  const ink: InkRef | null = $derived(isWriting(shown) ? p.tools.slots[shown].ink : null);
-  const palette: InkRef[] = $derived(shown === "highlighter" ? CASE_INKS.map((k) => (k === "yellow" ? "highlight" : k)) : [...CASE_INKS]);
+  const width = $derived(itemWidth(shown) ?? 0);
+  const ink: InkRef | null = $derived(isPen(shown) ? shown.ink : null);
+  const palette: InkRef[] = $derived(caseInks(shown.kind === "highlighter"));
   const fmt = (mm: number) => (mm >= 10 || Number.isInteger(mm) ? String(mm) : mm.toFixed(1));
   let inks: Anchor | null = $state(null);
 
-  function press(k: ToolKind, el: HTMLElement) {
-    if (k !== shown) p.onpick(k);
-    else if (isWriting(k)) p.onlab(k);
-    else p.onoptions(k, el);
+  function press(t: ToolItem, el: HTMLElement) {
+    if (t.id !== shown.id) p.onpick(t.id);
+    else if (isPen(t)) p.onlab(t.id);
+    else p.onoptions(t.id, el);
   }
   const step = (dir: 1 | -1) => {
     if (!target || !range) return;
@@ -82,22 +83,26 @@
   </span>
 
   {#if p.folded}
-    <button type="button" class="one" aria-label="{TOOL_LABELS[shown]} — unfold the toolbar" title="Unfold the toolbar" onclick={() => p.onfold(false)}>
-      <span class="peek"><ToolGlyph kind={shown} length={70} /></span>
+    <button type="button" class="one" aria-label="{itemLabel(p.tools, shown)} — unfold the toolbar" title="Unfold the toolbar" onclick={() => p.onfold(false)}>
+      <span class="peek"><ToolGlyph kind={shown.kind} length={70} /></span>
       {#if ink}<i class="dot" style:background={inkCss(ink)}></i>{/if}
     </button>
   {:else}
     <div class="pocket">
-      {#each SLOT_ORDER as k, i (k)}
+      {#each p.tools.items as t, i (t.id)}
         <button
           type="button"
           class="tool"
-          aria-pressed={shown === k}
-          aria-label="{TOOL_LABELS[k]} ({i + 1})"
-          title={shown === k ? `${TOOL_LABELS[k]} — press again for ${isWriting(k) ? "the Pen Lab" : "its options"}` : `${TOOL_LABELS[k]} (${i + 1})`}
-          onclick={(e) => press(k, e.currentTarget)}
+          aria-pressed={shown.id === t.id}
+          aria-label="{itemLabel(p.tools, t)}{i < 9 ? ` (${i + 1})` : ''}"
+          title={shown.id === t.id ? `${itemLabel(p.tools, t)} — press again for ${isPen(t) ? "the Pen Lab" : "its options"}` : `${itemLabel(p.tools, t)}${i < 9 ? ` (${i + 1})` : ""}`}
+          onclick={(e) => press(t, e.currentTarget)}
+          oncontextmenu={(e) => {
+            e.preventDefault();
+            p.onmenu(t.id, e.currentTarget);
+          }}
         >
-          <span class="peek"><ToolGlyph kind={k} length={70} /></span>
+          <span class="peek"><ToolGlyph kind={t.kind} length={70} /></span>
         </button>
       {/each}
     </div>

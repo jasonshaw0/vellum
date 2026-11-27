@@ -10,7 +10,11 @@ export type InkRef = InkName | `#${string}`;
 export const INK_NAMES: readonly InkName[] = INK_TOKENS;
 
 /** The inks offered in the tool case, in the design's order (highlight is the highlighter's own). */
-export const CASE_INKS: readonly InkName[] = ["navy", "carbon", "oxblood", "vermilion", "amber", "yellow", "fir", "teal", "blue", "violet", "grey"];
+export const CASE_INKS: readonly InkName[] = ["carbon", "oxblood", "blue", "fir"];
+/** The case's palette for a tool: black, red, blue, green (a highlighter has its wash for black). */
+export function caseInks(highlighter: boolean): InkName[] {
+  return highlighter ? CASE_INKS.map((k) => (k === "carbon" ? "highlight" : k)) : [...CASE_INKS];
+}
 /** The minimal toolbar's short palette. */
 export const MINI_INKS: readonly InkName[] = ["navy", "carbon", "oxblood", "blue", "yellow"];
 
@@ -47,14 +51,17 @@ function tokenOf(name: InkName): ColorName {
   return name === "highlight" ? "highlight" : (`ink-${name}` as ColorName);
 }
 
-/** The colour to paint an ink with in a theme. */
-export function resolveInk(ref: InkRef, theme: Theme): string {
-  return isInkName(ref) ? COLORS[theme][tokenOf(ref)] : ref;
+/**
+ * The colour to paint an ink with. Inks are real colours: black stays black on dark paper,
+ * whatever the theme (`theme` is kept for callers; it no longer changes the colour).
+ */
+export function resolveInk(ref: InkRef, _theme?: Theme): string {
+  return isInkName(ref) ? COLORS.light[tokenOf(ref)] : ref;
 }
 
-/** A CSS value that follows the page's theme (for DOM swatches and previews). */
+/** The ink's colour as a CSS value (for swatches and previews); the same in both themes. */
 export function inkCss(ref: InkRef): string {
-  return isInkName(ref) ? `var(--${tokenOf(ref)})` : ref;
+  return resolveInk(ref);
 }
 
 export function inkLabel(ref: InkRef): string {

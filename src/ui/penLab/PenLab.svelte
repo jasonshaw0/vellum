@@ -6,9 +6,10 @@
   import { mmToUnits } from "../../engine/constants";
   import type { PresetStore } from "../../pens/store";
   import type { PenPreset } from "../../pens/types";
-  import type { WritingKind } from "../../settings/types";
+  import { PEN_DEFAULTS } from "../../settings/defaults";
+  import type { PenItem } from "../../settings/types";
   import { COLORS } from "../../styles/tokens";
-  import { assignPreset, copyName, slotPreset, TOOL_LABELS } from "../../tools/slots";
+  import { assignPreset, copyName, isPen, itemById, itemLabel, itemPreset } from "../../tools/slots";
   import Button from "../kit/Button.svelte";
   import IconButton from "../kit/IconButton.svelte";
   import Sheet from "../kit/Sheet.svelte";
@@ -20,16 +21,22 @@
   interface Props {
     pens: PresetStore;
     settings: SettingsStore;
-    /** The tool the Lab was opened for: its ink and width are used on the test strip. */
-    kind: WritingKind;
+    /** The pen (tool id) the Lab was opened for: its ink and width are used on the test strip. */
+    toolId: string;
     /** Called after any change to the pens (App saves them). */
     onpenschange(): void;
     onclose(): void;
   }
-  let { pens, settings, kind, onpenschange, onclose }: Props = $props();
+  let { pens, settings, toolId, onpenschange, onclose }: Props = $props();
+  /** The pen in the case (the first pen if that tool has gone). */
+  const slot: PenItem = $derived.by(() => {
+    const t = itemById(settings.current.tools, toolId);
+    return t && isPen(t) ? t : settings.current.tools.items.find(isPen)!;
+  });
+  const slotName = $derived(itemLabel(settings.current.tools, slot));
 
   let version = $state(0);
-  let selectedId = $state(untrack(() => slotPreset(kind, settings.current.tools, pens).id));
+  let selectedId = $state(untrack(() => itemPreset(slot, pens).id));
   let livePressure: number | null = $state(null);
 
   const presets = $derived.by(() => {
@@ -40,7 +47,6 @@
     void version;
     return pens.get(selectedId) ?? pens.list()[0]!;
   });
-  const slot = $derived(settings.current.tools.slots[kind]);
   const inSlot = $derived(slot.preset === pen.id);
   /** What the test strip writes with: this pen in the tool's ink and width. */
   const testPen: PenPreset = $derived({ ...pen, ink: slot.ink, size: mmToUnits(slot.mm) });
@@ -60,14 +66,14 @@
   }
   function remove(id: string) {
     pens.remove(id);
-    // A slot using it falls back to its built-in (dropMissingPresets on load; do it now too).
+    // Tools using it fall back to their built-in (dropMissingPresets on load; do it now too).
     settings.update((s) => {
-      for (const k of Object.keys(s.tools.slots) as WritingKind[]) {
-        if (s.tools.slots[k].preset === id) s.tools = assignPreset(s.tools, k, `builtin:${k}`);
+      for (const t of s.tools.items) {
+        if (isPen(t) && t.preset === id) s.tools = assignPreset(s.tools, t.id, PEN_DEFAULTS[t.kind].preset);
       }
     });
     changed();
-    selectedId = slotPreset(kind, settings.current.tools, pens).id;
+    selectedId = itemPreset(slot, pens).id;
   }
   function update(p: PenPreset) {
     pens.update(p);
@@ -75,7 +81,7 @@
   }
   function use() {
     settings.update((s) => {
-      s.tools = assignPreset(s.tools, kind, pen.id);
+      s.tools = assignPreset(s.tools, slot.id, pen.id);
     });
   }
 </script>
@@ -90,12 +96,12 @@
         <div>
           <h1>Pen Lab</h1>
           <p>
-            {pen.name} · in {TOOL_LABELS[kind]}'s ink and width
+            {pen.name} · in {slotName}'s ink and width
             {#if inSlot}<span class="tag">In the case</span>{/if}
           </p>
         </div>
         <div class="actions">
-          {#if !inSlot}<Button variant="primary" icon="check" onclick={use}>Use for {TOOL_LABELS[kind]}</Button>{/if}
+          {#if !inSlot}<Button variant="primary" icon="check" onclick={use}>Use for {slotName}</Button>{/if}
           <IconButton icon="close" label="Close the Pen Lab (Esc)" onclick={onclose} />
         </div>
       </header>

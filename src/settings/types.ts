@@ -24,6 +24,8 @@ export interface WritingSettings {
   advanceZone: number;
   advanceStep: number;
   advanceOnLift: boolean;
+  /** A dashed line at x-height across the strip. */
+  stripGuide: boolean;
 }
 
 /** The five tools that write; eraser and lasso are the sixth and seventh slots. */
@@ -33,25 +35,45 @@ export type ToolKind = WritingKind | "eraser" | "lasso";
 export type EraserMode = "pixel" | "stroke";
 export type LassoMode = "free" | "rect";
 
-export interface SlotSettings {
-  /** The pen preset that gives this tool its feel (smoothing, pressure, nib...). */
+/** A pen in the case: the preset that gives it its feel, and its ink and width. */
+export interface PenItem {
+  id: string;
+  kind: WritingKind;
+  /** The pen preset (smoothing, pressure, nib...). */
   preset: string;
   ink: InkRef;
   /** Stroke width in millimetres. */
   mm: number;
 }
 
-export interface ToolSettings {
-  slots: Record<WritingKind, SlotSettings>;
-  /** The tool in hand. */
-  active: ToolKind;
-  /** Eraser width in millimetres. */
-  eraserMm: number;
-  /** "pixel" cuts away only the ink under the eraser; "stroke" removes whole strokes it touches. */
-  eraserMode: EraserMode;
+export interface EraserItem {
+  id: string;
+  kind: "eraser";
+  mm: number;
+  /** "pixel" cuts away only the ink under it; "stroke" removes whole strokes it touches. */
+  mode: EraserMode;
+  /** Back to the last pen after each erase. */
+  backAfter: boolean;
+}
+
+export interface LassoItem {
+  id: string;
+  kind: "lasso";
   /** "free" draws round what to select; "rect" drags a rectangle. */
-  lassoMode: LassoMode;
-  /** Five widths per tool (mm), picked with Alt+1…5. */
+  mode: LassoMode;
+  /** Back to the last pen once the selection is moved, deleted or redrawn. */
+  backAfter: boolean;
+}
+
+/** One tool in the case. A kind can appear any number of times (two fountains in two inks...). */
+export type ToolItem = PenItem | EraserItem | LassoItem;
+
+export interface ToolSettings {
+  /** The case, top to bottom (keys 1–9 pick the first nine). Never empty. */
+  items: ToolItem[];
+  /** The id of the tool in hand. */
+  active: string;
+  /** Five widths per kind of tool (mm), picked with Alt+1…5. */
   sizes: Record<WritingKind | "eraser", number[]>;
   /** Custom inks added from the picker, newest first. */
   customInks: string[];

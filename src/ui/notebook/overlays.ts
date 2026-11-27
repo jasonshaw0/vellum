@@ -8,6 +8,12 @@ import type { ZoomBox } from "../../view/zoomBox";
 
 export interface OverlayState {
   theme: Theme;
+  /** The paper's colour as painted (the cursor contrasts with it, whatever the theme). */
+  paper: string;
+  /** Which view the pen is over: its cursor is drawn there only. */
+  hoverOn: "page" | "strip" | null;
+  /** The dashed x-height line in the strip. */
+  stripGuide: boolean;
   box: ZoomBox;
   /** Pen position in page units while it is over where it writes. */
   hover: Vec | null;
@@ -60,11 +66,29 @@ export function paintTools(ctx: CanvasRenderingContext2D, v: ViewTransform, s: O
  * The pen cursor, drawn where the pen is (the system cursor is hidden over the writing
  * area). Sizes are in screen pixels, so it stays small however far the strip magnifies.
  */
+/** Dark or light, whichever shows on this paper. */
+function cursorInk(paper: string): { ink: string; halo: string } {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(paper);
+  const [r, g, b] = m ? [1, 2, 3].map((i) => parseInt(m[i]!, 16) / 255) : [1, 1, 1];
+  const light = 0.2126 * r! + 0.7152 * g! + 0.0722 * b! > 0.5;
+  return light ? { ink: COLORS.light["ui-ink"], halo: paper } : { ink: COLORS.dark["ui-ink"], halo: paper };
+}
+
 export function paintNib(ctx: CanvasRenderingContext2D, v: ViewTransform, s: OverlayState): void {
   if (!s.hover || s.tool === "eraser" || s.cursor === "none") return;
-  const c = COLORS[s.theme];
+  const ci = cursorInk(s.paper);
+  const c = { "ui-ink": ci.ink, "ui-muted": ci.ink };
   const px = 1 / v.scale;
   const { x, y } = s.hover;
+  // A thin ring of paper colour keeps the cursor visible over ink too.
+  ctx.save();
+  ctx.strokeStyle = ci.halo;
+  ctx.globalAlpha = 0.8;
+  ctx.lineWidth = 1.5 * px;
+  ctx.beginPath();
+  ctx.arc(x, y, (s.cursor === "dot" ? 2.75 : 2) * px, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
   ctx.save();
   if (s.cursor === "dot") {
     ctx.globalAlpha = 0.7;
@@ -138,15 +162,17 @@ export function paintStripOverlay(ctx: CanvasRenderingContext2D, v: ViewTransfor
   ctx.globalAlpha = 0.45;
   ctx.fillRect(b.x + (1 - s.advanceZone) * b.w, b.y, s.advanceZone * b.w, b.h);
   ctx.globalAlpha = 1;
-  ctx.strokeStyle = c.rule;
-  ctx.lineWidth = 1 * px;
-  ctx.setLineDash([6 * px, 5 * px]);
-  ctx.beginPath();
-  const xh = baselineY - s.pitch * 0.45;
-  ctx.moveTo(b.x, xh);
-  ctx.lineTo(b.x + b.w, xh);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  paintNib(ctx, v, s);
+  if (s.stripGuide) {
+    ctx.strokeStyle = c.rule;
+    ctx.lineWidth = 1 * px;
+    ctx.setLineDash([6 * px, 5 * px]);
+    ctx.beginPath();
+    const xh = baselineY - s.pitch * 0.45;
+    ctx.moveTo(b.x, xh);
+    ctx.lineTo(b.x + b.w, xh);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (s.hoverOn !== "page") paintNib(ctx, v, s);
   paintTools(ctx, v, s);
 }

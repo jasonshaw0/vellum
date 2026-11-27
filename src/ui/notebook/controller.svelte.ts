@@ -12,8 +12,21 @@ import type { ActionId } from "../../keys/actions";
 import type { PresetStore } from "../../pens/store";
 import type { PenPreset } from "../../pens/types";
 import { prepareStroke, StrokeCache, type PreparedStroke } from "../../render/prepared";
-import type { Settings, ToolKind, ToolSettings, WritingKind } from "../../settings/types";
-import { effectivePen, isWriting, setSlotWidth, slotKind, stepSlotWidth } from "../../tools/slots";
+import type { PenItem, Settings, ToolItem, ToolKind, ToolSettings } from "../../settings/types";
+import {
+  activeItem,
+  effectivePen,
+  firstOfKind,
+  isEraser,
+  isLasso,
+  isPen,
+  isWriting,
+  itemById,
+  nthItem,
+  setItemWidth,
+  stepItemWidth,
+  updateItem,
+} from "../../tools/slots";
 import { gestureRouter, gestureView, type GestureRouter } from "../../view/gesture";
 import { autoScale, deskLayout, inRect, type DeskLayout } from "../../view/layout";
 import { pageToScreen, screenToPage, type Rect, type ViewTransform } from "../../view/mapper";
@@ -109,10 +122,10 @@ export class NotebookController {
   pan: { screen: Vec; scale: number; box: ZoomBox; cam: PageCam } | null = $state.raw(null);
   /** Dragging the strip's frame by its handle on the page. */
   boxDrag: { start: Vec; box: ZoomBox } | null = $state.raw(null);
-  /** The writing tool last in hand (eraser and lasso toggles return to it). */
-  lastWriting: WritingKind = $state("fountain");
-  /** With a selection, picking a pen chooses what Apply uses instead of switching tools. */
-  applyKind: WritingKind | null = $state(null);
+  /** The id of the pen last in hand (eraser and lasso toggles return to it). */
+  lastPen = $state("fountain");
+  /** With a selection, picking a pen (by id) chooses what Apply uses instead of switching tools. */
+  applyId: string | null = $state(null);
 
   #current: { raw: RawSample[]; pen: PenPreset; seed: number } | null = null;
   /** Set by accept() at pen-down: which view the gesture maps through. */
@@ -136,8 +149,9 @@ export class NotebookController {
     this.strip = d.storage.load(STORAGE.strip) === "1";
     this.focus = d.storage.load(STORAGE.focus) === "1";
     this.sidebar = d.storage.load(STORAGE.sidebar) === "1";
-    const t = d.settings.current.tools.active;
-    if (isWriting(t)) this.lastWriting = t;
+    const tools = d.settings.current.tools;
+    const pen = isPen(activeItem(tools)) ? activeItem(tools) : tools.items.find(isPen);
+    if (pen) this.lastPen = pen.id;
     this.cam = { zoom: Number(d.storage.load(STORAGE.pageZoom)) || 1, x: 0, y: 0 };
     this.#loadBox();
     this.input = gestureView(() => this.inputView);
@@ -152,8 +166,21 @@ export class NotebookController {
   get settings(): Settings {
     return this.#d.settings.current;
   }
+  /** The tool in hand. */
+  get item(): ToolItem {
+    return activeItem(this.settings.tools);
+  }
+  get activeId(): string {
+    return this.item.id;
+  }
+  /** Its kind (what a gesture does). */
   get tool(): ToolKind {
-    return this.settings.tools.active;
+    return this.item.kind;
+  }
+  /** With a selection: the pen Apply would use, if one was picked. */
+  get applyItem(): PenItem | null {
+    const t = this.applyId ? itemById(this.settings.tools, this.applyId) : undefined;
+    return t && isPen(t) ? t : null;
   }
   get pitch(): number {
     return this.settings.paper.pitch;
@@ -223,6 +250,13 @@ export class NotebookController {
   get overHandle(): boolean {
     return !this.inGesture && this.hoverScreen !== null && this.#writable(this.hoverScreen) === "box";
   }
+  /** Which view the pen is over (or writing in): the strip or the page. */
+  get hoverOn(): "page" | "strip" | null {
+    if (this.inGesture) return this.strip && this.#target === "strip" ? "strip" : "page";
+    const h = this.hoverScreen;
+    if (!h) return null;
+    return this.strip && inRect(this.stripRect, h) ? "strip" : "page";
+  }
   /** The hover point in page units, through the view the pen is over. */
   get hover(): Vec | null {
     const h = this.hoverScreen;
@@ -256,12 +290,19 @@ export class NotebookController {
   get fade(): Set<string> {
     return this.drag ? new Set(this.liveSelection) : this.erasing;
   }
-  get eraserRadius(): number {
-    return mmToUnits(this.settings.tools.eraserMm) / 2;
+  /** The eraser in hand (or the case's first eraser, for the cursor ring). */
+  get eraser() {
+    const t = this.item;
+    return isEraser(t) ? t : (this.settings.tools.items.find(isEraser) ?? null);
   }
-  /** The pen a writing tool writes with now. */
-  penFor(kind: WritingKind): PenPreset {
-    return effectivePen(kind, this.settings.tools, this.#d.pens);
+  get eraserRadius(): number {
+    return mmToUnits(this.eraser?.mm ?? 3) / 2;
+  }
+  /** The pen a tool (by id) writes with now; the case's first pen if that is not a pen. */
+  penFor(id: string): PenPreset {
+    const t = itemById(this.settings.tools, id);
+    const pen = t && isPen(t) ? t : this.settings.tools.items.find(isPen);
+    return effectivePen(pen ?? { id: "", kind: "fountain", preset: "builtin:fountain", ink: "carbon", mm: 0.6 }, this.#d.pens);
   }
   /** Where "Apply" sits: above the selection's top-right corner, on screen; null when hidden. */
   get applyAt(): Vec | null {
@@ -441,58 +482,79 @@ export class NotebookController {
     });
   }
 
-  setTool(t: ToolKind): void {
+  /** Puts a tool (by id) in hand. */
+  setTool(id: string): void {
+    const t = itemById(this.settings.tools, id);
+    if (!t) return;
     // Finish a gesture in progress with the tool it started with before switching.
     this.router.abort();
     this.lassoPath = [];
     this.erasing = new Set();
     this.drag = null;
-    if (t !== "lasso") {
+    if (t.kind !== "lasso") {
       this.selection = [];
-      this.applyKind = null;
+      this.applyId = null;
     }
-    if (isWriting(t)) this.lastWriting = t;
-    if (t !== this.tool) this.#updateTools((x) => ({ ...x, active: t }));
+    if (isPen(t)) this.lastPen = id;
+    if (id !== this.activeId) this.#updateTools((x) => ({ ...x, active: id }));
   }
 
   /** Picks a tool from the case or a key. With strokes selected, a pen only chooses what Apply uses. */
-  pick(t: ToolKind): void {
-    if (this.tool === "lasso" && this.liveSelection.length && isWriting(t)) {
-      this.applyKind = t;
-      this.lastWriting = t;
+  pick(id: string): void {
+    const t = itemById(this.settings.tools, id);
+    if (t && isPen(t) && this.tool === "lasso" && this.liveSelection.length) {
+      this.applyId = id;
+      this.lastPen = id;
       return;
     }
-    this.setTool(t);
+    this.setTool(id);
+  }
+
+  /** Back to the last pen (the eraser or lasso was in hand). */
+  backToPen(): void {
+    const pen = itemById(this.settings.tools, this.lastPen) ?? this.settings.tools.items.find(isPen);
+    if (pen) this.setTool(pen.id);
+  }
+
+  /** Toggles between the first tool of a kind and the last pen. */
+  #toggle(kind: "eraser" | "lasso"): void {
+    if (this.tool === kind) return this.backToPen();
+    const t = firstOfKind(this.settings.tools, kind);
+    if (t) this.setTool(t.id);
   }
 
   /** The tool whose width the stepper and size keys change: none for the lasso. */
-  get widthKind(): WritingKind | "eraser" | null {
-    const t = this.applyKind ?? this.tool;
-    return t === "lasso" ? null : t;
+  get widthItem(): Exclude<ToolItem, { kind: "lasso" }> | null {
+    const t = this.applyItem ?? this.item;
+    return t.kind === "lasso" ? null : t;
   }
 
   /** One width step thicker (+1) or thinner (-1) for the tool in hand. */
   stepWidth(dir: 1 | -1): boolean {
-    const k = this.widthKind;
-    if (!k) return false;
-    this.#updateTools((t) => stepSlotWidth(t, k, dir));
+    const t = this.widthItem;
+    if (!t) return false;
+    this.#updateTools((x) => stepItemWidth(x, t.id, dir));
     return true;
   }
 
   /** The tool in hand takes its width preset `n` (1…5). */
   sizePreset(n: number): boolean {
-    const k = this.widthKind;
-    const mm = k ? this.settings.tools.sizes[k][n - 1] : undefined;
-    if (!k || mm === undefined) return false;
-    this.#updateTools((t) => setSlotWidth(t, k, mm));
+    const t = this.widthItem;
+    const mm = t ? this.settings.tools.sizes[t.kind][n - 1] : undefined;
+    if (!t || mm === undefined) return false;
+    this.#updateTools((x) => setItemWidth(x, t.id, mm));
     return true;
   }
 
-  setEraserMode(m: ToolSettings["eraserMode"]): void {
-    this.#updateTools((t) => ({ ...t, eraserMode: m }));
+  /** Changes one tool's settings (mode, back-after...). */
+  editItem(id: string, fn: (t: ToolItem) => ToolItem): void {
+    this.#updateTools((x) => updateItem(x, id, fn));
   }
-  setLassoMode(m: ToolSettings["lassoMode"]): void {
-    this.#updateTools((t) => ({ ...t, lassoMode: m }));
+
+  /** The lasso's job is done (moved, deleted, redrawn): back to the pen if it asks to. */
+  #lassoDone(): void {
+    const t = this.item;
+    if (isLasso(t) && t.backAfter) this.backToPen();
   }
 
   /** Removes all the ink on the current sheet (undoable). How many strokes went. */
@@ -510,8 +572,9 @@ export class NotebookController {
   /** Redraws the selected strokes with a pen (undoable). */
   applyPen(): boolean {
     if (this.readonly || !this.liveSelection.length) return false;
-    this.doc.restyle(this.liveSelection, this.penFor(this.applyKind ?? this.lastWriting));
+    this.doc.restyle(this.liveSelection, this.penFor(this.applyId ?? this.lastPen));
     this.#changed();
+    this.#lassoDone();
     return true;
   }
 
@@ -550,11 +613,11 @@ export class NotebookController {
     } else if (t === "box") {
       this.boxDrag = { start: s, box: this.box };
     } else if (isWriting(t)) {
-      this.#current = { raw: [s], pen: this.penFor(t), seed: this.doc.strokes.length + 1 };
+      this.#current = { raw: [s], pen: this.penFor(this.activeId), seed: this.doc.strokes.length + 1 };
       this.live = this.#prepare(this.#current, false);
     } else if (t === "eraser") {
       this.#eraserPath = [s];
-      if (this.settings.tools.eraserMode === "pixel") {
+      if (this.eraser?.mode !== "stroke") {
         this.eraseView = this.doc.strokes;
         this.#cutAlong([s]);
       } else this.erasing = new Set(eraserHits(this.prepared, this.#eraserPath, this.eraserRadius));
@@ -562,7 +625,7 @@ export class NotebookController {
       this.drag = { start: s, dx: 0, dy: 0 };
     } else {
       this.selection = [];
-      this.applyKind = null;
+      this.applyId = null;
       this.lassoPath = [s];
       this.#lassoStart = s;
     }
@@ -620,7 +683,7 @@ export class NotebookController {
       this.drag = { ...this.drag, dx: last.x - this.drag.start.x, dy: last.y - this.drag.start.y };
     } else if (this.lassoPath.length) {
       const a = this.#lassoStart;
-      if (this.settings.tools.lassoMode === "rect" && a) {
+      if (isLasso(this.item) && this.item.mode === "rect" && a) {
         this.lassoPath = [a, { x: last.x, y: a.y }, last, { x: a.x, y: last.y }];
       } else this.lassoPath = [...this.lassoPath, ...samples];
     }
@@ -640,10 +703,12 @@ export class NotebookController {
     }
     if (isWriting(t)) return this.#commit();
     if (t === "eraser") {
+      let erased = false;
       if (this.eraseView) {
         if (this.#cuts.size) {
           this.doc.replace([...this.#cuts].map(([id, after]) => ({ id, after })));
           this.#changed();
+          erased = true;
         }
         this.eraseView = null;
         this.#cuts.clear();
@@ -652,13 +717,17 @@ export class NotebookController {
       if (this.erasing.size) {
         this.doc.remove([...this.erasing]);
         this.#changed();
+        erased = true;
       }
       this.#eraserPath = [];
       this.erasing = new Set();
+      if (erased && this.eraser?.backAfter && this.tool === "eraser") this.backToPen();
     } else if (this.drag) {
+      const moved = this.drag.dx !== 0 || this.drag.dy !== 0;
       this.doc.move(this.liveSelection, this.drag.dx, this.drag.dy);
       this.drag = null;
       this.#changed();
+      if (moved) this.#lassoDone();
     } else if (this.lassoPath.length) {
       this.selection = lassoSelect(this.prepared, this.lassoPath);
       this.lassoPath = [];
@@ -735,16 +804,16 @@ export class NotebookController {
       case "slot4":
       case "slot5":
       case "slot6":
-      case "slot7": {
-        const k = slotKind(Number(a.slice(4)));
-        if (k) this.pick(k);
-        return true;
+      case "slot7":
+      case "slot8":
+      case "slot9": {
+        const t = nthItem(this.settings.tools, Number(a.slice(4)));
+        if (t) this.pick(t.id);
+        return t !== null;
       }
       case "eraser":
-        this.setTool(this.tool === "eraser" ? this.lastWriting : "eraser");
-        return true;
       case "lasso":
-        this.setTool(this.tool === "lasso" ? this.lastWriting : "lasso");
+        this.#toggle(a);
         return true;
       case "applyPen":
         return this.applyPen();
@@ -762,13 +831,14 @@ export class NotebookController {
         this.doc.remove(this.liveSelection);
         this.selection = [];
         this.#changed();
+        this.#lassoDone();
         return true;
       case "escape":
         if (this.liveSelection.length) {
           this.selection = [];
-          this.applyKind = null;
+          this.applyId = null;
         } else if (this.focus) this.setFocus(false);
-        else if (!isWriting(this.tool)) this.setTool(this.lastWriting);
+        else if (!isWriting(this.tool)) this.backToPen();
         else return false;
         return true;
       case "advance":

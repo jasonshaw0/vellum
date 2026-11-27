@@ -49,6 +49,8 @@ export const DEFAULT_BINDINGS: KeyBindings = {
   slot5: [b("5")],
   slot6: [b("6")],
   slot7: [b("7")],
+  slot8: [b("8")],
+  slot9: [b("9")],
   penLab: [b("p")],
   settings: [b(",", { ctrl: true })],
   library: [b("o")],

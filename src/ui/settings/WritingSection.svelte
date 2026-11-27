@@ -20,6 +20,9 @@
 <Row label="Strip height" hint="Share of the window the strip takes.">
   <Slider label="Strip height" value={w.stripHeight} min={LIMITS.stripHeight[0]} max={LIMITS.stripHeight[1]} step={0.01} format={pct} onchange={(v) => set((x) => (x.stripHeight = v))} />
 </Row>
+<Row label="Midline guide" hint="A dashed line across the strip at the height of small letters.">
+  <Toggle label="Midline guide" checked={w.stripGuide} onchange={(v) => set((x) => (x.stripGuide = v))} />
+</Row>
 
 <h3 class="section-label">Moving along</h3>
 <Row label="Advance when the pen lifts near the end" hint="Lift in the shaded zone at the right of the strip to move on.">

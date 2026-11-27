@@ -25,10 +25,13 @@ describe("paperGeometry", () => {
     expect(g.cols).toEqual([400, 800]);
     expect(g.cols.every((x) => x < PAGE_WIDTH)).toBe(true);
   });
-  it("marks dots and the margin line", () => {
+  it("draws the margin line on lined paper only", () => {
     const g = paperGeometry(P({ pattern: "dots", marginLine: true }), inf, 0, 64);
     expect(g.dots).toBe(true);
-    expect(g.marginX).toBe(MARGIN_INSET);
+    expect(g.marginX).toBeNull();
+    expect(paperGeometry(P({ pattern: "grid", marginLine: true }), inf, 0, 64).marginX).toBeNull();
+    expect(paperGeometry(P({ pattern: "ruled", marginLine: true }), inf, 0, 64).marginX).toBe(MARGIN_INSET);
+    expect(paperGeometry(P({ pattern: "ruled", marginLine: false }), inf, 0, 64).marginX).toBeNull();
   });
   it("draws nothing on blank paper", () =>
     expect(paperGeometry(P({ pattern: "blank" }), inf, 0, 500)).toEqual({ rows: [], cols: [], dots: false, marginX: null }));

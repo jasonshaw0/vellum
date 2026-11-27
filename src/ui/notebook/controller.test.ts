@@ -74,7 +74,7 @@ describe("NotebookController", () => {
   it("writes a stroke in the strip with the tool's pen, and undo/redo it", () => {
     penStroke(t.c, [stripPoint(t.c, 0.2, 0.6), stripPoint(t.c, 0.3, 0.7)]);
     expect(t.doc.strokes).toHaveLength(1);
-    expect(t.doc.strokes[0]!.pen.ink).toBe("navy");
+    expect(t.doc.strokes[0]!.pen.ink).toBe("blue");
     expect(t.saves()).toBe(1);
     expect(t.c.run("undo")).toBe(true);
     expect(t.doc.strokes).toHaveLength(0);
@@ -128,7 +128,7 @@ describe("NotebookController", () => {
 
   it("in stroke mode, erases whole strokes the eraser passes over", () => {
     penStroke(t.c, [stripPoint(t.c, 0.2, 0.6), stripPoint(t.c, 0.4, 0.6)]);
-    t.c.setEraserMode("stroke");
+    t.c.editItem("eraser", (x) => ({ ...x, mode: "stroke" }) as typeof x);
     t.c.run("slot6");
     penStroke(t.c, [stripPoint(t.c, 0.3, 0.3), stripPoint(t.c, 0.3, 0.9)]);
     expect(t.doc.strokes).toHaveLength(0);
@@ -139,7 +139,7 @@ describe("NotebookController", () => {
     penStroke(t.c, line);
     const id = t.doc.strokes[0]!.id;
     t.c.run("slot6");
-    expect(t.settings.current.tools.eraserMode).toBe("pixel");
+    expect(t.c.eraser?.mode).toBe("pixel");
     const [x, y0] = stripPoint(t.c, 0.4, 0.3), [, y1] = stripPoint(t.c, 0.4, 0.9);
     t.c.accept(x, y0);
     t.c.router.onStart({ ...t.c.toPage(x, y0), p: 0.5, t: 0 });
@@ -155,7 +155,7 @@ describe("NotebookController", () => {
 
   it("selects with a rectangle in rectangle mode", () => {
     penStroke(t.c, [stripPoint(t.c, 0.3, 0.6), stripPoint(t.c, 0.35, 0.65)]);
-    t.c.setLassoMode("rect");
+    t.c.editItem("lasso", (x) => ({ ...x, mode: "rect" }) as typeof x);
     t.c.run("lasso");
     penStroke(t.c, [stripPoint(t.c, 0.2, 0.2), stripPoint(t.c, 0.3, 0.5), stripPoint(t.c, 0.5, 0.95)]);
     expect(t.c.liveSelection).toHaveLength(1);
@@ -163,16 +163,42 @@ describe("NotebookController", () => {
 
   it("steps the width and picks width presets for the tool in hand", () => {
     t.c.run("slot1");
-    const mm = t.settings.current.tools.slots.fountain.mm;
+    const mmOf = (id: string) => (t.settings.current.tools.items.find((x) => x.id === id) as { mm: number }).mm;
+    const mm = mmOf("fountain");
     t.c.run("sizeUp");
-    expect(t.settings.current.tools.slots.fountain.mm).toBeGreaterThan(mm);
+    expect(mmOf("fountain")).toBeGreaterThan(mm);
     t.c.run("size5");
-    expect(t.settings.current.tools.slots.fountain.mm).toBe(t.settings.current.tools.sizes.fountain[4]);
+    expect(mmOf("fountain")).toBe(t.settings.current.tools.sizes.fountain[4]);
     t.c.run("slot6");
     t.c.run("size1");
-    expect(t.settings.current.tools.eraserMm).toBe(t.settings.current.tools.sizes.eraser[0]);
+    expect(mmOf("eraser")).toBe(t.settings.current.tools.sizes.eraser[0]);
     t.c.run("lasso");
     expect(t.c.run("sizeUp")).toBe(false);
+  });
+
+  it("goes back to the pen after erasing or moving a selection, when asked to", () => {
+    t.c.run("slot2");
+    penStroke(t.c, [stripPoint(t.c, 0.2, 0.6), stripPoint(t.c, 0.4, 0.6)]);
+    penStroke(t.c, [stripPoint(t.c, 0.6, 0.6), stripPoint(t.c, 0.7, 0.65)]);
+    t.c.editItem("eraser", (x) => ({ ...x, backAfter: true }));
+    t.c.run("eraser");
+    penStroke(t.c, [stripPoint(t.c, 0.3, 0.3), stripPoint(t.c, 0.3, 0.9)]);
+    expect(t.c.tool).toBe("fineliner");
+    t.c.editItem("lasso", (x) => ({ ...x, backAfter: true }));
+    t.c.run("lasso");
+    penStroke(t.c, [stripPoint(t.c, 0.55, 0.2), stripPoint(t.c, 0.75, 0.2), stripPoint(t.c, 0.75, 0.95), stripPoint(t.c, 0.55, 0.95), stripPoint(t.c, 0.55, 0.2)]);
+    expect(t.c.tool).toBe("lasso");
+    penStroke(t.c, [stripPoint(t.c, 0.62, 0.62), stripPoint(t.c, 0.66, 0.62)]);
+    expect(t.c.tool).toBe("fineliner");
+  });
+
+  it("picks the nth tool of the case with keys 1-9, duplicates included", () => {
+    t.settings.update((s) => {
+      s.tools.items.splice(1, 0, { id: "f2", kind: "fountain", preset: "builtin:fountain", ink: "oxblood", mm: 1 });
+    });
+    t.c.run("slot2");
+    expect(t.c.activeId).toBe("f2");
+    expect(t.c.run("slot9")).toBe(false);
   });
 
   it("clears the current sheet, undoably", () => {

@@ -1,13 +1,14 @@
 // Turns untrusted JSON (settings.json) into valid settings. Never throws: every field
 // falls back to its default on its own. Version 1 files (before the tool case) keep their
-// paper, writing, keys and theme; their pinned tools are dropped for the seven slots.
+// paper, writing, keys and theme; their pinned tools are dropped for the default case.
+// Files from before the case could be edited (seven fixed slots) keep their tools' settings.
 import { isPaperSize } from "../doc/sheets";
 import { clamp } from "../engine/vec";
 import { parseInk } from "../ink/inks";
 import { ACTION_IDS, MAX_BINDINGS } from "../keys/actions";
 import { parseBinding, sameBinding, type Binding, type KeyBindings } from "../keys/binding";
-import { DEFAULT_SETTINGS, LIMITS, MAX_CUSTOM_INKS, SIZE_PRESETS, WIDTH_MM, WRITING_KINDS } from "./defaults";
-import type { PaperPattern, Settings, SlotSettings, ToolKind, WritingKind } from "./types";
+import { DEFAULT_ITEMS, DEFAULT_SETTINGS, ERASER_DEFAULTS, LASSO_DEFAULTS, LIMITS, MAX_CUSTOM_INKS, MAX_TOOLS, PEN_DEFAULTS, SIZE_PRESETS, WIDTH_MM, WRITING_KINDS } from "./defaults";
+import type { PaperPattern, Settings, ToolItem, ToolKind, ToolSettings, WritingKind } from "./types";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -45,14 +46,60 @@ function parseKeys(v: unknown): KeyBindings {
   return keys;
 }
 
-function parseSlot(kind: WritingKind, v: unknown): SlotSettings {
-  const d = DEFAULT_SETTINGS.tools.slots[kind];
+/** One tool from the file, or null if it is not one; `fallbackId` when it has no id. */
+function parseItem(v: unknown, fallbackId: string): ToolItem | null {
   const o = obj(v);
-  const r = WIDTH_MM[kind];
+  const kind = o.kind as ToolKind;
+  if (!TOOL_KINDS.includes(kind)) return null;
+  const id = typeof o.id === "string" && o.id ? o.id : fallbackId;
+  const backAfter = bool(o.backAfter, false);
+  if (kind === "lasso") return { id, kind, mode: o.mode === "rect" ? "rect" : LASSO_DEFAULTS.mode, backAfter };
+  if (kind === "eraser") {
+    return { id, kind, mm: num(o.mm, ERASER_DEFAULTS.mm, LIMITS.eraserMm), mode: o.mode === "stroke" ? "stroke" : ERASER_DEFAULTS.mode, backAfter };
+  }
+  const d = PEN_DEFAULTS[kind], r = WIDTH_MM[kind];
   return {
+    id,
+    kind,
     preset: typeof o.preset === "string" && o.preset ? o.preset : d.preset,
     ink: parseInk(o.ink) ?? d.ink,
     mm: num(o.mm, d.mm, [r.min, r.max]),
+  };
+}
+
+/** The case's tools: the list, or (older files) the seven fixed slots made into one. */
+function parseItems(t: Obj): ToolItem[] {
+  if (Array.isArray(t.items)) {
+    const out: ToolItem[] = [];
+    const ids = new Set<string>();
+    t.items.forEach((v, i) => {
+      const it = parseItem(v, `tool-${i}`);
+      if (!it || out.length >= MAX_TOOLS) return;
+      if (ids.has(it.id)) it.id = `${it.id}-${i}`;
+      ids.add(it.id);
+      out.push(it);
+    });
+    if (out.length) return out;
+  }
+  const slots = obj(t.slots);
+  return DEFAULT_ITEMS.map((d) => {
+    if (d.kind === "eraser") return parseItem({ ...d, mm: t.eraserMm, mode: t.eraserMode }, d.id)!;
+    if (d.kind === "lasso") return parseItem({ ...d, mode: t.lassoMode }, d.id)!;
+    return parseItem({ ...d, ...obj(slots[d.kind]), kind: d.kind, id: d.id }, d.id)!;
+  });
+}
+
+function parseTools(v: unknown): ToolSettings {
+  const t = obj(v);
+  const items = parseItems(t);
+  return {
+    items,
+    active: typeof t.active === "string" && items.some((i) => i.id === t.active) ? t.active : items[0]!.id,
+    sizes: parseSizes(t.sizes),
+    customInks: strings(t.customInks)
+      .filter((c) => COLOR.test(c))
+      .map((c) => c.toLowerCase())
+      .slice(0, MAX_CUSTOM_INKS),
   };
 }
 
@@ -76,9 +123,7 @@ export function parseSettings(json: unknown): Settings {
   const v1 = root.version !== 2;
   const p = obj(root.paper);
   const w = obj(root.writing);
-  const t = obj(root.tools);
   const a = obj(root.appearance);
-  const slots = obj(t.slots);
   const legacyPitch = typeof p.spacing === "number" ? Math.round(p.spacing * LEGACY_SCALE) : undefined;
   return {
     version: 2,
@@ -98,20 +143,10 @@ export function parseSettings(json: unknown): Settings {
       advanceZone: num(w.advanceZone, d.writing.advanceZone, LIMITS.advanceZone),
       advanceStep: num(w.advanceStep, d.writing.advanceStep, LIMITS.advanceStep),
       advanceOnLift: bool(w.advanceOnLift, d.writing.advanceOnLift),
+      stripGuide: bool(w.stripGuide, d.writing.stripGuide),
     },
     keys: parseKeys(root.keys),
-    tools: {
-      slots: Object.fromEntries(WRITING_KINDS.map((k) => [k, parseSlot(k, slots[k])])) as Record<WritingKind, SlotSettings>,
-      active: TOOL_KINDS.includes(t.active as ToolKind) ? (t.active as ToolKind) : d.tools.active,
-      eraserMm: num(t.eraserMm, d.tools.eraserMm, LIMITS.eraserMm),
-      eraserMode: t.eraserMode === "stroke" || t.eraserMode === "pixel" ? t.eraserMode : d.tools.eraserMode,
-      lassoMode: t.lassoMode === "rect" || t.lassoMode === "free" ? t.lassoMode : d.tools.lassoMode,
-      sizes: parseSizes(t.sizes),
-      customInks: strings(t.customInks)
-        .filter((c) => COLOR.test(c))
-        .map((c) => c.toLowerCase())
-        .slice(0, MAX_CUSTOM_INKS),
-    },
+    tools: parseTools(root.tools),
     appearance: {
       // Version 1 was dark by default; the app now starts light.
       theme: !v1 && (a.theme === "light" || a.theme === "dark") ? a.theme : d.appearance.theme,

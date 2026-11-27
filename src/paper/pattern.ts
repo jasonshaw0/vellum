@@ -32,5 +32,5 @@ export function paperGeometry(p: PaperSpec, sheet: SheetBounds, minY: number, ma
       for (let k = 1; k * s < PAGE_WIDTH; k++) cols.push(k * s);
     }
   }
-  return { rows, cols, dots: p.pattern === "dots", marginX: p.marginLine ? MARGIN_INSET : null };
+  return { rows, cols, dots: p.pattern === "dots", marginX: p.marginLine && p.pattern === "ruled" ? MARGIN_INSET : null };
 }

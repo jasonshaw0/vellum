@@ -1,20 +1,37 @@
 <script lang="ts">
-  // The seven slots: which pen preset gives each writing tool its feel, its ink and width
-  // (also set from the case), and a way into the Pen Lab to tune it. Then the eraser and
-  // lasso, and the five width presets each tool has (Alt+1…5).
+  // The tool case, top to bottom: each tool's settings (a pen's preset, ink and width; an
+  // eraser's or lasso's mode and whether it goes back to the pen after use), with buttons to
+  // move, duplicate and remove it, and to add tools. Then the five width presets per kind
+  // (Alt+1…5).
   import { inkCss, inkLabel } from "../../ink/inks";
   import type { PresetStore } from "../../pens/store";
-  import { SIZE_PRESETS, WIDTH_MM, WRITING_KINDS } from "../../settings/defaults";
-  import type { WritingKind } from "../../settings/types";
-  import { assignPreset, clampWidth, setSlotWidth, slotPreset, TOOL_LABELS } from "../../tools/slots";
-  import SegmentedControl from "../kit/SegmentedControl.svelte";
+  import { MAX_TOOLS, SIZE_PRESETS, WIDTH_MM, WRITING_KINDS } from "../../settings/defaults";
+  import type { ToolItem, ToolSettings } from "../../settings/types";
+  import {
+    addItem,
+    assignPreset,
+    clampWidth,
+    duplicateItem,
+    itemLabel,
+    itemPreset,
+    moveItem,
+    removeItem,
+    setItemWidth,
+    TOOL_KINDS,
+    TOOL_LABELS,
+    updateItem,
+  } from "../../tools/slots";
   import Button from "../kit/Button.svelte";
-  import ToolGlyph from "../kit/ToolGlyph.svelte";
-  import Row from "../kit/Row.svelte";
+  import IconButton from "../kit/IconButton.svelte";
+  import Menu, { type MenuItem } from "../kit/Menu.svelte";
+  import { anchorOf, type Anchor } from "../kit/Popover.svelte";
+  import SegmentedControl from "../kit/SegmentedControl.svelte";
   import StrokeControl from "../kit/StrokeControl.svelte";
+  import Toggle from "../kit/Toggle.svelte";
+  import ToolGlyph from "../kit/ToolGlyph.svelte";
   import type { SettingsStore } from "./store.svelte";
 
-  let { settings, pens, pensVersion, onopenlab }: { settings: SettingsStore; pens: PresetStore; pensVersion: number; onopenlab(kind: WritingKind): void } =
+  let { settings, pens, pensVersion, onopenlab }: { settings: SettingsStore; pens: PresetStore; pensVersion: number; onopenlab(toolId: string): void } =
     $props();
 
   const tools = $derived(settings.current.tools);
@@ -22,9 +39,20 @@
     void pensVersion;
     return pens.list();
   });
-  const width = (k: WritingKind) => tools.slots[k].mm;
+  const full = $derived(tools.items.length >= MAX_TOOLS);
+  const newId = () => `tool-${crypto.randomUUID().slice(0, 8)}`;
+  let addMenu: Anchor | null = $state(null);
+  const addItems: MenuItem[] = TOOL_KINDS.map((k) => ({ label: TOOL_LABELS[k], onselect: () => edit((t) => addItem(t, k, newId())) }));
+
+  function edit(fn: (t: ToolSettings) => ToolSettings) {
+    settings.update((s) => {
+      s.tools = fn($state.snapshot(s.tools) as ToolSettings);
+    });
+  }
+  const change = (it: ToolItem) => edit((t) => updateItem(t, it.id, () => it));
+
   const sizeKinds = [...WRITING_KINDS, "eraser"] as const;
-  function setPreset(k: WritingKind | "eraser", i: number, raw: string) {
+  function setPreset(k: (typeof sizeKinds)[number], i: number, raw: string) {
     const v = Number(raw);
     if (!Number.isFinite(v) || v <= 0) return;
     settings.update((s) => {
@@ -33,100 +61,101 @@
   }
 </script>
 
-<h3 class="section-label">Writing tools</h3>
-{#each WRITING_KINDS as k, i (k)}
+<div class="head">
+  <h3 class="section-label">The tool case</h3>
+  <Button size="sm" icon="plus" disabled={full} onclick={(e: MouseEvent) => (addMenu = anchorOf(e.currentTarget as HTMLElement))}>Add a tool</Button>
+</div>
+<p class="lead">Top to bottom as in the case; keys 1–9 pick the first nine. Right-click a tool in the case for the same actions.</p>
+
+{#each tools.items as it, i (it.id)}
   <div class="slot">
-    <span class="glyph" aria-hidden="true"><ToolGlyph kind={k} orientation="right" length={84} /></span>
+    <span class="glyph" aria-hidden="true"><ToolGlyph kind={it.kind} orientation="right" length={84} /></span>
     <div class="name">
-      <b>{TOOL_LABELS[k]}</b>
-      <span>Key {i + 1} · <i class="dot" style:background={inkCss(tools.slots[k].ink)}></i>{inkLabel(tools.slots[k].ink)}</span>
+      <b>{itemLabel(tools, it)}</b>
+      <span>
+        {i < 9 ? `Key ${i + 1}` : "No key"}
+        {#if it.kind !== "eraser" && it.kind !== "lasso"}
+          · <i class="dot" style:background={inkCss(it.ink)}></i>{inkLabel(it.ink)}
+        {/if}
+      </span>
     </div>
-    <label class="preset">
-      <span class="sr-only">Pen for {TOOL_LABELS[k]}</span>
-      <select
-        value={slotPreset(k, tools, pens).id}
-        onchange={(e) => {
-          const id = e.currentTarget.value;
-          settings.update((s) => {
-            s.tools = assignPreset(s.tools, k, id);
-          });
-        }}
-      >
-        {#each presets as p (p.id)}<option value={p.id}>{p.name}{p.builtin ? "" : " (yours)"}</option>{/each}
-      </select>
-    </label>
-    <StrokeControl
-      orientation="horizontal"
-      value={width(k)}
-      min={WIDTH_MM[k].min}
-      max={WIDTH_MM[k].max}
-      step={WIDTH_MM[k].step}
-      ink={tools.slots[k].ink}
-      onchange={(mm) =>
-        settings.update((s) => {
-          s.tools = setSlotWidth(s.tools, k, mm);
-        })}
-    />
-    <Button size="sm" icon="tune" onclick={() => onopenlab(k)}>Tune</Button>
+
+    <div class="opts">
+      {#if it.kind === "eraser"}
+        {@const e = it}
+        <SegmentedControl
+          size="sm"
+          label="Eraser mode"
+          value={e.mode}
+          options={[
+            { value: "pixel", label: "Pixel" },
+            { value: "stroke", label: "Stroke" },
+          ]}
+          onchange={(mode) => change({ ...e, mode })}
+        />
+        <StrokeControl
+          orientation="horizontal"
+          value={e.mm}
+          min={WIDTH_MM.eraser.min}
+          max={WIDTH_MM.eraser.max}
+          step={WIDTH_MM.eraser.step}
+          ink="grey"
+          onchange={(mm) => edit((t) => setItemWidth(t, e.id, mm))}
+        />
+        <label class="back"><span>Back to pen after erasing</span><Toggle checked={e.backAfter} label="Back to the pen after erasing" onchange={(backAfter) => change({ ...e, backAfter })} /></label>
+      {:else if it.kind === "lasso"}
+        {@const l = it}
+        <SegmentedControl
+          size="sm"
+          label="Lasso mode"
+          value={l.mode}
+          options={[
+            { value: "free", label: "Freehand" },
+            { value: "rect", label: "Rectangle" },
+          ]}
+          onchange={(mode) => change({ ...l, mode })}
+        />
+        <label class="back"><span>Back to pen after moving, deleting or redrawing</span><Toggle checked={l.backAfter} label="Back to the pen after moving, deleting or redrawing" onchange={(backAfter) => change({ ...l, backAfter })} /></label>
+      {:else}
+        {@const pen = it}
+        <label class="preset">
+          <span class="sr-only">Pen for {itemLabel(tools, pen)}</span>
+          <select value={itemPreset(pen, pens).id} onchange={(ev) => edit((t) => assignPreset(t, pen.id, ev.currentTarget.value))}>
+            {#each presets as p (p.id)}<option value={p.id}>{p.name}{p.builtin ? "" : " (yours)"}</option>{/each}
+          </select>
+        </label>
+        <StrokeControl
+          orientation="horizontal"
+          value={pen.mm}
+          min={WIDTH_MM[pen.kind].min}
+          max={WIDTH_MM[pen.kind].max}
+          step={WIDTH_MM[pen.kind].step}
+          ink={pen.ink}
+          onchange={(mm) => edit((t) => setItemWidth(t, pen.id, mm))}
+        />
+        <Button size="sm" icon="tune" onclick={() => onopenlab(pen.id)}>Tune</Button>
+      {/if}
+    </div>
+
+    <div class="acts">
+      <IconButton icon="chevron-up" label="Move up" tone="bare" size={28} disabled={i === 0} onclick={() => edit((t) => moveItem(t, it.id, i - 1))} />
+      <IconButton icon="chevron-down" label="Move down" tone="bare" size={28} disabled={i === tools.items.length - 1} onclick={() => edit((t) => moveItem(t, it.id, i + 1))} />
+      <IconButton icon="copy" label="Duplicate" tone="bare" size={28} disabled={full} onclick={() => edit((t) => duplicateItem(t, it.id, newId()))} />
+      <IconButton icon="trash" label="Remove from the case" tone="bare" size={28} disabled={tools.items.length <= 1} onclick={() => edit((t) => removeItem(t, it.id))} />
+    </div>
   </div>
 {/each}
-
-<h3 class="section-label">Eraser and lasso</h3>
-<Row label="Eraser" hint="Key 6. Pixel rubs out only the ink under it; Stroke removes each stroke it touches. Press it again in the case for these and Clear page.">
-  <SegmentedControl
-    size="sm"
-    label="Eraser mode"
-    value={tools.eraserMode}
-    options={[
-      { value: "pixel", label: "Pixel" },
-      { value: "stroke", label: "Stroke" },
-    ]}
-    onchange={(m) =>
-      settings.update((s) => {
-        s.tools.eraserMode = m;
-      })}
-  />
-</Row>
-<Row label="Eraser width">
-  <StrokeControl
-    orientation="horizontal"
-    value={tools.eraserMm}
-    min={WIDTH_MM.eraser.min}
-    max={WIDTH_MM.eraser.max}
-    step={WIDTH_MM.eraser.step}
-    ink="grey"
-    onchange={(mm) =>
-      settings.update((s) => {
-        s.tools = setSlotWidth(s.tools, "eraser", mm);
-      })}
-  />
-</Row>
-<Row label="Lasso" hint="Key 7. Circle strokes, or drag a rectangle over them, to move, delete or redraw them with another pen (R).">
-  <SegmentedControl
-    size="sm"
-    label="Lasso mode"
-    value={tools.lassoMode}
-    options={[
-      { value: "free", label: "Freehand" },
-      { value: "rect", label: "Rectangle" },
-    ]}
-    onchange={(m) =>
-      settings.update((s) => {
-        s.tools.lassoMode = m;
-      })}
-  />
-</Row>
 
 <h3 class="section-label">Width presets</h3>
 <p class="lead">Alt+1 to Alt+5 give the tool in hand one of its five widths (in mm). [ and ] step thinner and thicker. Both can be rebound in Keys.</p>
 <div class="sizes" role="table" aria-label="Width presets">
-  <div class="sizes-row head" role="row">
+  <div class="sizes-row head-row" role="row">
     <span role="columnheader"></span>
     {#each Array.from({ length: SIZE_PRESETS }, (_, i) => i) as i (i)}<span role="columnheader" class="key">Alt+{i + 1}</span>{/each}
   </div>
   {#each sizeKinds as k (k)}
     <div class="sizes-row" role="row">
-      <span role="rowheader">{k === "eraser" ? "Eraser" : TOOL_LABELS[k]}</span>
+      <span role="rowheader">{TOOL_LABELS[k]}</span>
       {#each tools.sizes[k] as mm, i (i)}
         <input
           role="cell"
@@ -136,7 +165,7 @@
           max={WIDTH_MM[k].max}
           step={WIDTH_MM[k].step}
           value={mm}
-          aria-label="{k === 'eraser' ? 'Eraser' : TOOL_LABELS[k]} preset {i + 1} (mm)"
+          aria-label="{TOOL_LABELS[k]} preset {i + 1} (mm)"
           onchange={(e) => setPreset(k, i, e.currentTarget.value)}
         />
       {/each}
@@ -144,10 +173,24 @@
   {/each}
 </div>
 
+{#if addMenu}
+  <Menu items={addItems} anchor={addMenu} label="Add a tool" onclose={() => (addMenu = null)} />
+{/if}
+
 <style>
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .lead {
+    margin: 0 0 var(--space-3);
+    font: 400 13px/18px var(--font-ui);
+    color: var(--ui-muted);
+  }
   .slot {
     display: grid;
-    grid-template-columns: 78px minmax(110px, 1fr) 150px auto auto;
+    grid-template-columns: 78px minmax(100px, 0.8fr) minmax(0, 2fr) auto;
     align-items: center;
     gap: var(--space-4);
     min-height: 60px;
@@ -190,10 +233,27 @@
     border-radius: 50%;
     box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.35);
   }
-  .lead {
-    margin: 0 0 var(--space-3);
+  .opts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+  .preset {
+    flex: 1 1 140px;
+    max-width: 180px;
+  }
+  .back {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     font: 400 13px/18px var(--font-ui);
     color: var(--ui-muted);
+  }
+  .acts {
+    display: flex;
+    gap: 2px;
   }
   .sizes {
     display: grid;
@@ -207,7 +267,7 @@
     gap: var(--space-2);
     font: 400 14px/20px var(--font-ui);
   }
-  .sizes-row.head .key {
+  .head-row .key {
     font: 500 12px/16px var(--font-mono);
     color: var(--ui-muted);
     text-align: center;

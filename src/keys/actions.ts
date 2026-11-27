@@ -17,6 +17,8 @@ export type ActionId =
   | "slot5"
   | "slot6"
   | "slot7"
+  | "slot8"
+  | "slot9"
   | "penLab"
   | "settings"
   | "library"
@@ -54,15 +56,17 @@ export const ACTIONS: ActionInfo[] = [
   { id: "focus", label: "Focus on/off", group: "Writing" },
   { id: "prevSheet", label: "Previous sheet", group: "Writing" },
   { id: "nextSheet", label: "Next sheet", group: "Writing" },
-  { id: "slot1", label: "Fountain", group: "Tools" },
-  { id: "slot2", label: "Fineliner", group: "Tools" },
-  { id: "slot3", label: "Brush pen", group: "Tools" },
-  { id: "slot4", label: "Pencil", group: "Tools" },
-  { id: "slot5", label: "Highlighter", group: "Tools" },
-  { id: "slot6", label: "Eraser", group: "Tools" },
-  { id: "slot7", label: "Lasso", group: "Tools" },
-  { id: "eraser", label: "Eraser on/off", group: "Tools" },
-  { id: "lasso", label: "Lasso on/off", group: "Tools" },
+  { id: "slot1", label: "Tool 1 in the case", group: "Tools" },
+  { id: "slot2", label: "Tool 2 in the case", group: "Tools" },
+  { id: "slot3", label: "Tool 3 in the case", group: "Tools" },
+  { id: "slot4", label: "Tool 4 in the case", group: "Tools" },
+  { id: "slot5", label: "Tool 5 in the case", group: "Tools" },
+  { id: "slot6", label: "Tool 6 in the case", group: "Tools" },
+  { id: "slot7", label: "Tool 7 in the case", group: "Tools" },
+  { id: "slot8", label: "Tool 8 in the case", group: "Tools" },
+  { id: "slot9", label: "Tool 9 in the case", group: "Tools" },
+  { id: "eraser", label: "Eraser on/off (the first in the case)", group: "Tools" },
+  { id: "lasso", label: "Lasso on/off (the first in the case)", group: "Tools" },
   { id: "sizeUp", label: "Thicker", group: "Tools" },
   { id: "sizeDown", label: "Thinner", group: "Tools" },
   { id: "size1", label: "Width preset 1", group: "Tools" },

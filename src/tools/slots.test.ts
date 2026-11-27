@@ -2,48 +2,77 @@ import { describe, expect, it } from "vitest";
 import { mmToUnits } from "../engine/constants";
 import { createPresetStore } from "../pens/store";
 import { DEFAULT_SETTINGS } from "../settings/defaults";
+import type { PenItem } from "../settings/types";
 import {
+  addItem,
   assignPreset,
   copyName,
   dropMissingPresets,
+  duplicateItem,
   effectivePen,
+  itemById,
+  itemLabel,
+  moveItem,
+  nthItem,
   pushCustomInk,
-  setSlotInk,
-  setSlotWidth,
-  slotKind,
-  stepSlotWidth,
+  removeItem,
+  setItemInk,
+  setItemWidth,
+  stepItemWidth,
 } from "./slots";
 
 const tools = DEFAULT_SETTINGS.tools;
+const pen = (t: typeof tools, id: string) => itemById(t, id) as PenItem;
 
-describe("tool slots", () => {
-  it("numbers the seven tools 1–7", () => {
-    expect([1, 2, 3, 4, 5, 6, 7].map(slotKind)).toEqual(["fountain", "fineliner", "brush", "pencil", "highlighter", "eraser", "lasso"]);
-    expect(slotKind(8)).toBeNull();
+describe("the tool case", () => {
+  it("numbers the tools 1-n in case order", () => {
+    expect([1, 2, 3, 4, 5, 6, 7].map((n) => nthItem(tools, n)?.kind)).toEqual(["fountain", "fineliner", "brush", "pencil", "highlighter", "eraser", "lasso"]);
+    expect(nthItem(tools, 8)).toBeNull();
   });
 
-  it("writes with the slot's preset in the slot's ink and width", () => {
+  it("writes with the tool's preset in its ink and width", () => {
     const store = createPresetStore(null);
-    const t = setSlotWidth(setSlotInk(tools, "fountain", "oxblood"), "fountain", 1.2);
-    const pen = effectivePen("fountain", t, store);
-    expect(pen.id).toBe("builtin:fountain");
-    expect(pen.ink).toBe("oxblood");
-    expect(pen.size).toBeCloseTo(mmToUnits(1.2));
-    expect(pen.renderer).toBe("nib");
+    const t = setItemWidth(setItemInk(tools, "fountain", "oxblood"), "fountain", 1.2);
+    const p = effectivePen(pen(t, "fountain"), store);
+    expect(p.id).toBe("builtin:fountain");
+    expect(p.ink).toBe("oxblood");
+    expect(p.size).toBeCloseTo(mmToUnits(1.2));
+    expect(p.renderer).toBe("nib");
   });
 
   it("keeps widths in each tool's range and steps by its step", () => {
-    expect(setSlotWidth(tools, "fountain", 99).slots.fountain.mm).toBe(3);
-    expect(setSlotWidth(tools, "highlighter", 0).slots.highlighter.mm).toBe(2);
-    expect(stepSlotWidth(tools, "fountain", 1).slots.fountain.mm).toBe(0.8);
-    expect(stepSlotWidth(tools, "eraser", -1).eraserMm).toBe(2);
+    expect(pen(setItemWidth(tools, "fountain", 99), "fountain").mm).toBe(3);
+    expect(pen(setItemWidth(tools, "highlighter", 0), "highlighter").mm).toBe(2);
+    expect(pen(stepItemWidth(tools, "fountain", 1), "fountain").mm).toBe(0.8);
+    expect((itemById(stepItemWidth(tools, "eraser", -1), "eraser") as { mm: number }).mm).toBe(2);
   });
 
-  it("falls back to the built-in when a slot's preset is gone", () => {
+  it("falls back to the built-in when a pen's preset is gone", () => {
     const store = createPresetStore(null);
     const t = assignPreset(tools, "brush", "user:gone");
-    expect(effectivePen("brush", t, store).id).toBe("builtin:brush");
-    expect(dropMissingPresets(t, store).slots.brush.preset).toBe("builtin:brush");
+    expect(effectivePen(pen(t, "brush"), store).id).toBe("builtin:brush");
+    expect(pen(dropMissingPresets(t, store), "brush").preset).toBe("builtin:brush");
+  });
+
+  it("adds, duplicates (just below), reorders and removes tools", () => {
+    let t = duplicateItem(tools, "fountain", "f2");
+    expect(t.items.map((x) => x.id).slice(0, 3)).toEqual(["fountain", "f2", "fineliner"]);
+    expect(t.active).toBe("f2");
+    expect(itemLabel(t, itemById(t, "f2")!)).toBe("Fountain 2");
+    expect(itemLabel(t, itemById(t, "fountain")!)).toBe("Fountain");
+    t = addItem(t, "eraser", "e2");
+    expect(t.items.at(-1)).toMatchObject({ id: "e2", kind: "eraser", mode: "pixel" });
+    t = moveItem(t, "e2", 0);
+    expect(t.items[0]!.id).toBe("e2");
+    t = removeItem(t, "e2");
+    expect(t.items.some((x) => x.id === "e2")).toBe(false);
+    expect(t.active).toBe(t.items[0]!.id);
+  });
+
+  it("never removes the last tool", () => {
+    let t = tools;
+    for (const it of tools.items) t = removeItem(t, it.id);
+    expect(t.items).toHaveLength(1);
   });
 
   it("keeps custom inks newest first, without repeats, at most eight", () => {

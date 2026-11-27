@@ -30,7 +30,7 @@
   let on = $state(true);
   let slide = $state(40);
   let text = $state("");
-  let ink = $state<(typeof CASE_INKS)[number]>("navy");
+  let ink = $state<(typeof CASE_INKS)[number]>("carbon");
 </script>
 
 {#each ["light", "dark"] as theme (theme)}

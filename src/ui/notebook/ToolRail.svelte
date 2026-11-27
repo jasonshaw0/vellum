@@ -1,113 +1,133 @@
 <script lang="ts" module>
-  /** The case's height at 1× (the screen shrinks it to fit when the window is short). */
-  export const RAIL_HEIGHT = 684;
+  const ROW = 46;
+  /** The pocket's height for `n` tools (plus the add button under them). */
+  const pocketHeight = (n: number) => n * ROW + 12 + 34;
+  /** The case's height at 1× for `n` tools (the screen shrinks it to fit a short window). */
+  export function railHeight(n: number): number {
+    return 8 + pocketHeight(n) + 20 + 86 + 22 + 180 + 14;
+  }
 </script>
 
 <script lang="ts">
-  // The leather tool case on the left: the seven tools lying in a pocket with their tips
-  // towards the page. The tool in hand slides out over a lit band; pressing it again opens
-  // the Pen Lab (a pen) or its options (eraser, lasso). Below: the width stepper (showing the width in millimetres) and the inks.
-  import { CASE_INKS, inkCss, inkLabel, type InkRef } from "../../ink/inks";
+  // The leather tool case on the left: the tools lying in a pocket with their tips towards
+  // the page, as many as you like (+ adds one; right-click a tool to duplicate, move or
+  // remove it). The tool in hand slides out over a lit band; pressing it again opens the
+  // Pen Lab (a pen) or its options (eraser, lasso). Below: the width stepper and the inks,
+  // set into the leather.
+  import { caseInks, inkCss, inkLabel, type InkRef } from "../../ink/inks";
   import { WIDTH_MM } from "../../settings/defaults";
-  import type { ToolKind, ToolSettings, WritingKind } from "../../settings/types";
-  import { isWriting, SLOT_ORDER, slotWidth, TOOL_LABELS } from "../../tools/slots";
+  import type { ToolItem, ToolSettings } from "../../settings/types";
+  import { activeItem, isPen, itemById, itemLabel, itemWidth } from "../../tools/slots";
   import Icon from "../kit/Icon.svelte";
   import ToolGlyph from "../kit/ToolGlyph.svelte";
 
   interface Props {
     tools: ToolSettings;
-    active: ToolKind;
-    /** With a selection, the pen Apply would use (shown slid out instead). */
-    applyKind: WritingKind | null;
-    onpick(kind: ToolKind): void;
+    /** With a selection, the pen (id) Apply would use (shown slid out instead). */
+    applyId: string | null;
+    onpick(id: string): void;
     onink(ink: InkRef): void;
     onwidth(mm: number): void;
     oncustomink(el: HTMLElement): void;
-    /** The tool in hand was pressed again: tune it. */
-    onlab(kind: WritingKind): void;
+    /** The pen in hand was pressed again: tune it. */
+    onlab(id: string): void;
     /** The eraser or lasso in hand was pressed again: its options, beside it. */
-    onoptions(kind: "eraser" | "lasso", el: HTMLElement): void;
+    onoptions(id: string, el: HTMLElement): void;
+    /** A tool's menu (right-click): duplicate, move, remove. */
+    onmenu(id: string, el: HTMLElement): void;
+    /** The add button: which tool to add. */
+    onadd(el: HTMLElement): void;
   }
-  let { tools, active, applyKind, onpick, onink, onwidth, oncustomink, onlab, onoptions }: Props = $props();
+  let { tools, applyId, onpick, onink, onwidth, oncustomink, onlab, onoptions, onmenu, onadd }: Props = $props();
 
-  const ROW = 46;
-  const shown = $derived(applyKind ?? active);
-  const row = $derived(Math.max(0, SLOT_ORDER.indexOf(shown)));
-  /** The tool the stepper and palette act on. */
-  const target: WritingKind | "eraser" | null = $derived(isWriting(shown) ? shown : shown === "eraser" ? "eraser" : null);
-  const width = $derived(target ? slotWidth(target, tools) : 0);
-  const range = $derived(target ? WIDTH_MM[target] : null);
-  const ink = $derived(isWriting(shown) ? tools.slots[shown].ink : null);
-  /** The highlighter's own wash takes the place of plain yellow in its palette. */
-  const palette: InkRef[] = $derived(shown === "highlighter" ? CASE_INKS.map((k) => (k === "yellow" ? "highlight" : k)) : [...CASE_INKS]);
+  const shown: ToolItem = $derived((applyId ? itemById(tools, applyId) : undefined) ?? activeItem(tools));
+  const n = $derived(tools.items.length);
+  const row = $derived(Math.max(0, tools.items.findIndex((t) => t.id === shown.id)));
+  const width = $derived(itemWidth(shown));
+  const range = $derived(shown.kind === "lasso" ? null : WIDTH_MM[shown.kind]);
+  const ink = $derived(isPen(shown) ? shown.ink : null);
+  const palette: InkRef[] = $derived(caseInks(shown.kind === "highlighter"));
   const custom = $derived(ink !== null && !palette.includes(ink));
   const fmt = (mm: number) => (mm >= 10 || Number.isInteger(mm) ? String(mm) : mm.toFixed(1));
-  const label = (k: ToolKind, i: number) => {
-    const base = `${TOOL_LABELS[k]}, key ${i + 1}`;
-    return isWriting(k) ? `${base} · ${fmt(tools.slots[k].mm)} mm · ${inkLabel(tools.slots[k].ink)}` : base;
+  const label = (t: ToolItem, i: number) => {
+    const base = `${itemLabel(tools, t)}${i < 9 ? `, key ${i + 1}` : ""}`;
+    return isPen(t) ? `${base} · ${fmt(t.mm)} mm · ${inkLabel(t.ink)}` : base;
   };
-  function press(k: ToolKind, el: HTMLElement) {
-    if (k !== shown) onpick(k);
-    else if (isWriting(k)) onlab(k);
-    else onoptions(k, el);
+  function press(t: ToolItem, el: HTMLElement) {
+    if (t.id !== shown.id) onpick(t.id);
+    else if (isPen(t)) onlab(t.id);
+    else onoptions(t.id, el);
   }
   const step = (dir: 1 | -1) => {
-    if (!target || !range) return;
+    if (width === null || !range) return;
     onwidth(Math.round((width + dir * range.step) * 100) / 100);
   };
+
+  // Where the parts below the pocket sit.
+  const pocketH = $derived(pocketHeight(n));
+  const stepTop = $derived(8 + pocketH + 20);
+  const paletteTop = $derived(stepTop + 86 + 22);
 </script>
 
-<aside class="case" aria-label="Tools">
+<aside class="case" aria-label="Tools" style:height="{railHeight(n)}px">
   <div class="stitch" aria-hidden="true"></div>
-  <div class="pocket" aria-hidden="true">
+  <div class="pocket" aria-hidden="true" style:height="{pocketH}px">
     <i class="lit" style:top="{4 + ROW * row}px"></i>
   </div>
-  <ol class="pens">
-    {#each SLOT_ORDER as k, i (k)}
+  <ol class="pens" style:height="{pocketH + 10}px">
+    {#each tools.items as t, i (t.id)}
       <li style:top="{12 + ROW * i}px">
         <button
           type="button"
           class="pen"
-          class:out={shown === k}
-          aria-pressed={shown === k}
-          aria-label={label(k, i)}
-          title={shown === k ? `${label(k, i)} — press again for ${isWriting(k) ? "the Pen Lab" : "its options"}` : label(k, i)}
-          onclick={(e) => press(k, e.currentTarget)}
+          class:out={shown.id === t.id}
+          aria-pressed={shown.id === t.id}
+          aria-label={label(t, i)}
+          title={shown.id === t.id ? `${label(t, i)} — press again for ${isPen(t) ? "the Pen Lab" : "its options"} · right-click for more` : `${label(t, i)} · right-click for more`}
+          onclick={(e) => press(t, e.currentTarget)}
+          oncontextmenu={(e) => {
+            e.preventDefault();
+            onmenu(t.id, e.currentTarget);
+          }}
         >
-          <ToolGlyph kind={k} orientation="right" length={168} />
+          <ToolGlyph kind={t.kind} orientation="right" length={168} />
         </button>
       </li>
     {/each}
   </ol>
   <!-- The flap over the pens' ends. -->
-  <div class="lip" aria-hidden="true"></div>
+  <div class="lip" aria-hidden="true" style:height="{pocketH + 4}px"></div>
+  <button type="button" class="add" style:top="{12 + ROW * n}px" aria-label="Add a tool" title="Add a tool" aria-haspopup="menu" onclick={(e) => onadd(e.currentTarget)}>
+    <Icon name="plus" size={14} />
+  </button>
 
-  <hr style:top="352px" />
-  <div class="stepper" role="group" aria-label="Stroke width" class:off={!target}>
-    <button type="button" aria-label="Thicker" title="Thicker" disabled={!range || width >= range.max} onclick={() => step(1)}><Icon name="plus" size={14} /></button>
-    <output aria-label={target ? `Width ${fmt(width)} millimetres` : "No width"}>
-      {#if target}<b>{fmt(width)}</b>{:else}<b class="none">–</b>{/if}
+  <hr style:top="{stepTop - 10}px" />
+  <div class="stepper" role="group" aria-label="Stroke width" class:off={width === null} style:top="{stepTop}px">
+    <button type="button" aria-label="Thicker" title="Thicker" disabled={!range || width === null || width >= range.max} onclick={() => step(1)}><Icon name="plus" size={14} /></button>
+    <output aria-label={width !== null ? `Width ${fmt(width)} millimetres` : "No width"}>
+      {#if width !== null}<b>{fmt(width)}</b>{:else}<b class="none">–</b>{/if}
     </output>
-    <button type="button" aria-label="Thinner" title="Thinner" disabled={!range || width <= range.min} onclick={() => step(-1)}><Icon name="minus" size={14} /></button>
+    <button type="button" aria-label="Thinner" title="Thinner" disabled={!range || width === null || width <= range.min} onclick={() => step(-1)}><Icon name="minus" size={14} /></button>
   </div>
-  <hr style:top="458px" />
-  <div class="palette" role="radiogroup" aria-label="Ink" class:off={!isWriting(shown)}>
+  <hr style:top="{paletteTop - 12}px" />
+  <div class="palette" role="radiogroup" aria-label="Ink" class:off={!ink} style:top="{paletteTop}px">
     {#each palette as k (k)}
-      <button type="button" role="radio" class="swatch" aria-checked={ink === k} aria-label={inkLabel(k)} title={inkLabel(k)} disabled={!isWriting(shown)} onclick={() => onink(k)}>
-        <i style:background={inkCss(k)}></i>
+      <button type="button" role="radio" class="swatch" aria-checked={ink === k} aria-label={inkLabel(k)} title={inkLabel(k)} disabled={!ink} onclick={() => onink(k)}>
+        <i style:--ink={inkCss(k)}></i>
       </button>
     {/each}
     <button
       type="button"
-      class="swatch add"
+      class="swatch add-ink"
       class:custom
+      aria-checked={custom}
+      role="radio"
       aria-label="Custom ink…"
       title={custom && ink ? `Custom ink ${ink.toUpperCase()}` : "Custom ink…"}
-      aria-haspopup="dialog"
-      disabled={!isWriting(shown)}
+      disabled={!ink}
       onclick={(e) => oncustomink(e.currentTarget)}
     >
-      <i style:background={custom && ink ? inkCss(ink) : undefined}><Icon name="plus" size={12} /></i>
+      {#if custom && ink}<i style:--ink={inkCss(ink)}></i>{:else}<i class="blank"><Icon name="plus" size={12} /></i>{/if}
     </button>
   </div>
 </aside>
@@ -116,7 +136,6 @@
   .case {
     position: relative;
     width: 72px;
-    height: 684px;
     background: var(--leather);
     border-radius: 36px;
     box-shadow: var(--shadow-leather);
@@ -134,7 +153,6 @@
     left: 6px;
     top: 8px;
     width: 60px;
-    height: 334px;
     border-radius: 30px 30px 10px 10px;
     background: var(--case-well);
     overflow: hidden;
@@ -160,7 +178,6 @@
     left: 6px;
     top: 0;
     width: 220px;
-    height: 344px;
     clip-path: inset(0 -60px 0 0);
   }
   li {
@@ -196,7 +213,6 @@
     left: 3px;
     top: 6px;
     width: 28px;
-    height: 338px;
     border-radius: 26px 6px 6px 26px;
     background: var(--leather-raised);
     box-shadow: 2px 0 6px rgba(0, 0, 0, 0.35);
@@ -210,6 +226,25 @@
     bottom: 10px;
     border-left: 1px dashed var(--stitch);
   }
+  /* Adding a tool: a small stitched button at the foot of the pocket. */
+  .add {
+    position: absolute;
+    left: 34px;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: 1px dashed var(--stitch);
+    border-radius: 50%;
+    background: none;
+    color: var(--leather-muted);
+  }
+  .add:hover {
+    color: var(--leather-ink);
+    border-style: solid;
+    background: var(--leather-raised);
+  }
   hr {
     position: absolute;
     left: 12px;
@@ -222,7 +257,6 @@
   .stepper {
     position: absolute;
     left: 10px;
-    top: 362px;
     width: 52px;
     height: 86px;
     padding: 3px;
@@ -264,18 +298,26 @@
   .off {
     opacity: 0.45;
   }
+  /* The inks: beads of colour set into a well in the leather, like the stepper. */
   .palette {
     position: absolute;
-    left: 9px;
-    top: 470px;
+    left: 10px;
+    width: 52px;
+    height: 180px;
+    padding: 8px 0;
+    border-radius: 14px;
+    background: var(--case-well);
+    box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.45);
     display: grid;
-    grid-template-columns: 26px 26px;
+    grid-auto-rows: 28px;
+    justify-items: center;
+    align-content: center;
     gap: 6px;
   }
   .swatch {
     appearance: none;
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
     padding: 0;
     border: 0;
     border-radius: 50%;
@@ -285,34 +327,39 @@
     position: relative;
   }
   .swatch i {
-    width: 26px;
-    height: 26px;
+    width: 22px;
+    height: 22px;
     border-radius: 50%;
     display: grid;
     place-items: center;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+    background: radial-gradient(circle at 35% 30%, color-mix(in srgb, white 30%, var(--ink)) 0, var(--ink) 45%, color-mix(in srgb, black 25%, var(--ink)) 100%);
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.08),
+      0 2px 3px rgba(0, 0, 0, 0.5);
+    transition: transform 0.15s ease;
   }
-  .swatch[aria-checked="true"]::after,
-  .swatch.custom::after {
+  .swatch:hover:not(:disabled) i {
+    transform: scale(1.08);
+  }
+  .swatch[aria-checked="true"]::after {
     content: "";
     position: absolute;
-    inset: -4px;
+    inset: 0;
     border-radius: 50%;
-    border: 2px solid var(--leather-ink);
+    border: 2px solid var(--brass);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--brass) 45%, transparent);
   }
   .swatch:disabled {
     cursor: default;
   }
-  .add i {
-    background: conic-gradient(var(--ink-oxblood), var(--ink-vermilion), var(--ink-amber), var(--ink-yellow), var(--ink-fir), var(--ink-teal), var(--ink-blue), var(--ink-violet), var(--ink-oxblood));
+  .swatch i.blank {
+    background: none;
+    box-shadow: none;
+    border: 1px dashed var(--stitch);
+    color: var(--leather-muted);
   }
-  .add i :global(.vl-icon) {
-    width: 16px;
-    height: 16px;
-    padding: 2px;
-    border-radius: 50%;
-    background: var(--leather);
+  .add-ink:hover:not(:disabled) i.blank {
     color: var(--leather-ink);
-    stroke-width: 2.25;
+    border-style: solid;
   }
 </style>
