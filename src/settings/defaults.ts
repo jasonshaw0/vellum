@@ -18,7 +18,7 @@ export const DEFAULT_SETTINGS: Settings = {
   writing: { stripLines: 1.6, stripHeight: 0.22, advanceZone: 0.25, advanceStep: 0.6, advanceOnLift: true },
   keys: DEFAULT_BINDINGS,
   tools: { slots: DEFAULT_SLOTS, active: "fountain", eraserMm: 3, customInks: [] },
-  appearance: { theme: "light", dock: "case", uiScale: "auto" },
+  appearance: { theme: "light", cursor: "dot", uiScale: "auto" },
 };
 
 export const LIMITS = {

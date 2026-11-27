@@ -1,4 +1,4 @@
-// Everything the writing screen does, without the DOM: modes, the zoom box and sheets,
+// Everything the writing screen does, without the DOM: the strip and Focus, the zoom box and sheets,
 // tools, pen gestures, keys and the wheel. The screen component wires pointer events and
 // canvases to it; tests drive it directly.
 import { eraserHits, lassoSelect, selectionBounds } from "../../doc/hit";
@@ -13,7 +13,7 @@ import { prepareStroke, StrokeCache, type PreparedStroke } from "../../render/pr
 import type { Settings, ToolKind, ToolSettings, WritingKind } from "../../settings/types";
 import { effectivePen, isWriting, slotKind } from "../../tools/slots";
 import { gestureRouter, gestureView, type GestureRouter } from "../../view/gesture";
-import { autoScale, deskLayout, inRect, type DeskLayout, type DeskMode } from "../../view/layout";
+import { autoScale, deskLayout, inRect, type DeskLayout } from "../../view/layout";
 import { pageToScreen, screenToPage, type Rect, type ViewTransform } from "../../view/mapper";
 import { camView, panBy, wheelZoomFactor, zoomAt, MAX_PAGE_ZOOM, MIN_PAGE_ZOOM, type PageCam } from "../../view/pageZoom";
 import { stripView } from "../../view/strip";
@@ -54,7 +54,8 @@ export interface ControllerDeps {
 }
 
 export const STORAGE = {
-  mode: "vellum.view.mode",
+  strip: "vellum.view.strip",
+  focus: "vellum.view.focus",
   pageZoom: "vellum.view.pageZoom",
   box: (id: string) => `vellum.view.box.${id}`,
 };
@@ -69,9 +70,10 @@ export class NotebookController {
   #prepare: NonNullable<ControllerDeps["prepare"]>;
 
   // ---------- state ----------
-  mode: DeskMode = $state("strip");
-  /** The mode to return to when Focus ends. */
-  #beforeFocus: "strip" | "whole" = "strip";
+  /** The writing strip is out: the pen writes in it, magnified; the page follows the box. Off by default. */
+  strip = $state(false);
+  /** Focus: the page alone, with a floating toolbar. */
+  focus = $state(false);
   vw = $state(1440);
   vh = $state(900);
   docVersion = $state(0);
@@ -117,9 +119,8 @@ export class NotebookController {
     this.docVersion = d.doc.version;
     this.vw = d.viewport.w;
     this.vh = d.viewport.h;
-    const m = d.storage.load(STORAGE.mode);
-    this.mode = m === "whole" || m === "focus" ? m : "strip";
-    if (this.mode !== "focus") this.#beforeFocus = this.mode;
+    this.strip = d.storage.load(STORAGE.strip) === "1";
+    this.focus = d.storage.load(STORAGE.focus) === "1";
     const t = d.settings.current.tools.active;
     if (isWriting(t)) this.lastWriting = t;
     this.cam = { zoom: Number(d.storage.load(STORAGE.pageZoom)) || 1, x: 0, y: 0 };
@@ -147,11 +148,11 @@ export class NotebookController {
     return s === "auto" ? autoScale(this.vw, this.vh) : s;
   }
   get layout(): DeskLayout {
-    return deskLayout({ w: this.vw, h: this.vh }, this.mode, { stripHeight: this.settings.writing.stripHeight, k: this.k });
+    return deskLayout({ w: this.vw, h: this.vh }, { strip: this.strip, focus: this.focus }, { stripHeight: this.settings.writing.stripHeight, k: this.k });
   }
   /** The strip's layout: it also shapes the box in the other modes, so the box keeps its shape. */
   get stripRect(): Rect {
-    return deskLayout({ w: this.vw, h: this.vh }, "strip", { stripHeight: this.settings.writing.stripHeight, k: this.k }).strip!;
+    return deskLayout({ w: this.vw, h: this.vh }, { strip: true, focus: this.focus }, { stripHeight: this.settings.writing.stripHeight, k: this.k }).strip!;
   }
   get sheets(): number {
     void this.docVersion;
@@ -168,10 +169,10 @@ export class NotebookController {
   get line(): number {
     return lineOf(this.box, this.pitch, this.bounds.ruleTop);
   }
-  /** The page on screen: fitted to the page area in strip mode, freely zoomed otherwise. */
+  /** The page on screen: fitted to the page area while the strip is out, freely zoomed otherwise. */
   get pageT(): ViewTransform {
     const area = this.layout.pageArea;
-    if (this.mode === "strip") return { rect: area, origin: { x: 0, y: this.scrollY }, scale: area.w / PAGE_WIDTH };
+    if (this.strip) return { rect: area, origin: { x: 0, y: this.scrollY }, scale: area.w / PAGE_WIDTH };
     return camView(area, this.cam);
   }
   get stripT(): ViewTransform {
@@ -179,7 +180,7 @@ export class NotebookController {
   }
   /** Where pen input lands. */
   get inputView(): ViewTransform {
-    return this.mode === "strip" ? this.stripT : this.pageT;
+    return this.strip ? this.stripT : this.pageT;
   }
   /** The current sheet's rect on screen (whole page and focus write only on it). */
   get sheetRect(): Rect {
@@ -191,7 +192,7 @@ export class NotebookController {
   }
   /** Where a stroke may start. */
   get writingArea(): Rect {
-    return this.mode === "strip" ? this.stripRect : this.sheetRect;
+    return this.strip ? this.stripRect : this.sheetRect;
   }
   get penWriting(): boolean {
     return this.inGesture || (this.hoverScreen !== null && inRect(this.writingArea, this.hoverScreen));
@@ -238,8 +239,8 @@ export class NotebookController {
   get applyAt(): Vec | null {
     const b = this.selectionRest;
     if (this.tool !== "lasso" || !b || this.drag || this.readonly) return null;
-    const v = this.mode === "strip" ? this.stripT : this.pageT;
-    const area = this.mode === "strip" ? this.stripRect : this.layout.pageArea;
+    const v = this.strip ? this.stripT : this.pageT;
+    const area = this.strip ? this.stripRect : this.layout.pageArea;
     const p = pageToScreen(v, { x: b.maxX, y: b.minY });
     return { x: Math.min(Math.max(p.x, area.x + 160), area.x + area.w - 8), y: Math.min(Math.max(p.y - 8, area.y + 44), area.y + area.h - 8) };
   }
@@ -269,19 +270,25 @@ export class NotebookController {
     this.#setBox(resizeBox(this.box, e, prev.spacing));
   }
 
-  setMode(m: DeskMode): void {
-    if (m === this.mode) return;
-    // Finish a stroke in progress in the mode it started in.
+  /** Brings the writing strip out or puts it away. */
+  setStrip(on: boolean): void {
+    if (on === this.strip) return;
+    // Finish a stroke in progress where it started.
     this.router.abort();
-    if (m === "focus") {
-      if (this.mode !== "focus") this.#beforeFocus = this.mode;
-      this.dockOpen = true;
-    }
-    const from = this.mode;
-    this.mode = m;
-    this.#d.storage.save(STORAGE.mode, m);
-    if (from === "strip" && m !== "strip") this.cam = { ...this.cam, y: Math.max(this.bounds.top, this.box.y - this.pitch * 3) };
-    if (m === "strip") this.#followBox(true);
+    this.strip = on;
+    this.#d.storage.save(STORAGE.strip, on ? "1" : "0");
+    if (on) this.#followBox(true);
+    else this.cam = { ...this.cam, y: Math.max(this.bounds.top, this.box.y - this.pitch * 3) };
+    this.#clampView();
+  }
+
+  setFocus(on: boolean): void {
+    if (on === this.focus) return;
+    this.router.abort();
+    this.focus = on;
+    if (on) this.dockOpen = true;
+    this.#d.storage.save(STORAGE.focus, on ? "1" : "0");
+    if (this.strip) this.#followBox(true);
     this.#clampView();
   }
 
@@ -314,7 +321,7 @@ export class NotebookController {
 
   /** Page map: scrolls the current sheet so `y` (note units) is at the top of the view. */
   scrollTo(y: number): void {
-    if (this.mode === "strip") this.scrollY = y;
+    if (this.strip) this.scrollY = y;
     else this.cam = { ...this.cam, y };
     this.#clampView();
   }
@@ -356,9 +363,9 @@ export class NotebookController {
     this.#followBox(false);
   }
 
-  /** Strip mode: the page scrolls only when the box's frame would leave the page area. */
+  /** With the strip out, the page scrolls only when the box's frame would leave the page area. */
   #followBox(force: boolean): void {
-    if (this.mode !== "strip") return;
+    if (!this.strip) return;
     const area = this.layout.pageArea;
     const scale = area.w / PAGE_WIDTH;
     const visible = area.h / scale;
@@ -371,7 +378,7 @@ export class NotebookController {
   #clampView(): void {
     const b = this.bounds;
     const area = this.layout.pageArea;
-    if (this.mode === "strip") {
+    if (this.strip) {
       const visible = area.h / (area.w / PAGE_WIDTH);
       const max = Number.isFinite(b.bottom) ? Math.max(b.top, b.bottom - visible) : Infinity;
       this.scrollY = Math.min(max, Math.max(b.top, this.scrollY));
@@ -484,7 +491,7 @@ export class NotebookController {
       const sp = pageToScreen(this.input.view(), last);
       const dx = (sp.x - p.screen.x) / p.scale;
       const dy = (sp.y - p.screen.y) / p.scale;
-      if (this.mode === "strip") this.#setBox(moveBox(p.box, -dx, -dy, this.env));
+      if (this.strip) this.#setBox(moveBox(p.box, -dx, -dy, this.env));
       else this.#setCam({ ...p.cam, x: p.cam.x - dx, y: p.cam.y - dy });
     } else if (isWriting(t)) {
       const c = this.#current;
@@ -537,7 +544,7 @@ export class NotebookController {
     if (!c) return;
     this.doc.add({ id: crypto.randomUUID(), raw: c.raw, pen: c.pen, seed: c.seed });
     this.#changed();
-    if (this.mode !== "strip") return;
+    if (!this.strip) return;
     const w = this.settings.writing;
     if (shouldAdvance(this.box, c.raw[c.raw.length - 1]!, { zone: w.advanceZone, onLift: w.advanceOnLift })) this.#advance();
   }
@@ -556,9 +563,9 @@ export class NotebookController {
     else this.#setBox(newLine(this.box, this.env));
   }
 
-  /** A pen tap on the page (strip mode) moves the box there. */
+  /** A pen tap on the page (strip out) moves the box there. */
   tapPage(screen: Vec): void {
-    if (this.mode !== "strip" || !inRect(this.sheetRect, screen)) return;
+    if (!this.strip || !inRect(this.sheetRect, screen)) return;
     this.#setBox(boxAtTap(this.box, screenToPage(this.pageT, screen), this.env));
   }
 
@@ -579,17 +586,17 @@ export class NotebookController {
         this.#d.open(a);
         return true;
       case "toggleMode":
-        this.setMode(this.mode === "strip" ? "whole" : "strip");
+        this.setStrip(!this.strip);
         return true;
       case "focus":
-        this.setMode(this.mode === "focus" ? this.#beforeFocus : "focus");
+        this.setFocus(!this.focus);
         return true;
       case "prevSheet":
         return this.goToSheet(this.sheet - 1);
       case "nextSheet":
         return this.goToSheet(this.sheet + 1);
       case "showTools":
-        if (this.mode !== "focus") return false;
+        if (!this.focus) return false;
         this.dockOpen = !this.dockOpen;
         return true;
       case "slot1":
@@ -621,20 +628,20 @@ export class NotebookController {
         if (this.liveSelection.length) {
           this.selection = [];
           this.applyKind = null;
-        } else if (this.mode === "focus") this.setMode(this.#beforeFocus);
+        } else if (this.focus) this.setFocus(false);
         else if (!isWriting(this.tool)) this.setTool(this.lastWriting);
         else return false;
         return true;
       case "advance":
-        if (this.mode === "strip") this.#advance();
+        if (this.strip) this.#advance();
         else this.#setCam({ ...this.cam, y: this.cam.y + (0.5 * this.layout.pageArea.h) / this.pageT.scale });
         return true;
       case "newLine":
-        if (this.mode === "strip") this.#newLine();
-        return this.mode === "strip";
+        if (this.strip) this.#newLine();
+        return this.strip;
       case "zoomIn":
       case "zoomOut":
-        if (this.mode === "strip") this.setZoomLines(this.box.lines + (a === "zoomIn" ? -0.2 : 0.2));
+        if (this.strip) this.setZoomLines(this.box.lines + (a === "zoomIn" ? -0.2 : 0.2));
         else {
           const area = this.layout.pageArea;
           this.#setCam(zoomAt(area, this.cam, a === "zoomIn" ? 1.25 : 0.8, { x: area.x + area.w / 2, y: area.y + area.h / 2 }));
@@ -646,7 +653,7 @@ export class NotebookController {
       case "moveDown": {
         const dx = a === "moveLeft" ? -0.3 : a === "moveRight" ? 0.3 : 0;
         const dy = a === "moveUp" ? -1 : a === "moveDown" ? 1 : 0;
-        if (this.mode === "strip") this.#setBox(moveBox(this.box, dx * this.box.w, dy * this.pitch, this.env));
+        if (this.strip) this.#setBox(moveBox(this.box, dx * this.box.w, dy * this.pitch, this.env));
         else this.#setCam(panBy(this.layout.pageArea, this.cam, dx * this.layout.pageArea.w, dy * this.pitch * 2 * this.pageT.scale));
         return true;
       }
@@ -663,7 +670,7 @@ export class NotebookController {
 
   wheel(e: { ctrlKey: boolean; shiftKey: boolean; deltaX: number; deltaY: number; deltaMode: number; clientX: number; clientY: number }): void {
     const factor = e.ctrlKey ? wheelZoomFactor(e.deltaY, e.deltaMode) : 1;
-    if (this.mode !== "strip") {
+    if (!this.strip) {
       const area = this.layout.pageArea;
       if (e.ctrlKey) this.#setCam(zoomAt(area, this.cam, factor, { x: e.clientX, y: e.clientY }));
       else {

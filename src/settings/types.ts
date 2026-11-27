@@ -50,8 +50,8 @@ export interface ToolSettings {
 
 export interface AppearanceSettings {
   theme: "dark" | "light";
-  /** Focus view's toolbar: the leather case or the minimal bar. */
-  dock: "case" | "minimal";
+  /** What marks the pen's position over the page: a small dot (default), a ring, a crosshair, or nothing. */
+  cursor: "dot" | "ring" | "crosshair" | "none";
   /** Size of buttons and panels: "auto" follows the window, or a fixed factor. */
   uiScale: "auto" | number;
 }

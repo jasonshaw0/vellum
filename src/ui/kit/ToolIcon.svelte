@@ -19,7 +19,7 @@
 </script>
 
 <script lang="ts">
-  import type { ToolKind } from "./PenGlyph.svelte";
+  import type { ToolKind } from "../../settings/types";
   let { kind, size }: { kind: ToolKind; size?: number } = $props();
 </script>
 

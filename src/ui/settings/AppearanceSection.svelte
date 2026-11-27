@@ -15,29 +15,31 @@
 </script>
 
 <h3 class="section-label">Theme</h3>
-<Row label="Theme" hint="Lamplight is warm and dark; inks lighten so your notes stay readable.">
+<Row label="Theme" hint="In the dark theme, inks lighten so your notes stay readable.">
   <SegmentedControl
     label="Theme"
     size="sm"
     value={a.theme}
     onchange={(v) => settings.update((s) => (s.appearance.theme = v))}
     options={[
-      { value: "light", label: "Paper" },
-      { value: "dark", label: "Lamplight" },
+      { value: "light", label: "Light" },
+      { value: "dark", label: "Dark" },
     ]}
   />
 </Row>
 
-<h3 class="section-label">Focus</h3>
-<Row label="Toolbar in Focus" hint="The leather case, or a plain bar for more page.">
+<h3 class="section-label">Pen</h3>
+<Row label="Pen cursor" hint="What marks where the pen is over the page.">
   <SegmentedControl
-    label="Focus toolbar"
+    label="Pen cursor"
     size="sm"
-    value={a.dock}
-    onchange={(v) => settings.update((s) => (s.appearance.dock = v))}
+    value={a.cursor}
+    onchange={(v) => settings.update((s) => (s.appearance.cursor = v))}
     options={[
-      { value: "case", label: "Leather case" },
-      { value: "minimal", label: "Minimal bar" },
+      { value: "dot", label: "Dot" },
+      { value: "ring", label: "Ring" },
+      { value: "crosshair", label: "Crosshair" },
+      { value: "none", label: "None" },
     ]}
   />
 </Row>

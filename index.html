@@ -10,7 +10,7 @@
       // which opens later). The app keeps this copy up to date.
       try {
         var t = localStorage.getItem("vellum.theme");
-        if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        if (t !== "light" && t !== "dark") t = "light";
         document.documentElement.dataset.theme = t;
       } catch (e) {
         document.documentElement.dataset.theme = "light";

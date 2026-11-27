@@ -37,7 +37,7 @@
     { id: "paper", label: "Paper", icon: "page", intro: "How new and open notes look. Paper and rule colours follow the theme unless you pick one.", terms: ["pattern", "ruled", "grid", "dots", "blank", "colour", "lines", "spacing", "margin", "size", "a4", "letter", "infinite"] },
     { id: "writing", label: "Writing", icon: "writing", intro: "The writing strip: how much it magnifies, how tall it is and when it moves along.", terms: ["strip", "zoom", "magnify", "height", "advance", "lift"] },
     { id: "keys", label: "Keys & buttons", icon: "keyboard", intro: "Every action can be bound to two keys. Tablet keys and pen buttons arrive as key presses, so press one to see what it does.", terms: ACTIONS.map((a) => a.label.toLowerCase()).concat(["shortcut", "tablet", "button", "key"]) },
-    { id: "appearance", label: "Appearance", icon: "appearance", intro: "Theme, the Focus toolbar and the size of buttons and panels.", terms: ["theme", "dark", "light", "lamplight", "paper", "toolbar", "dock", "case", "minimal", "size", "scale"] },
+    { id: "appearance", label: "Appearance", icon: "appearance", intro: "Theme, the pen cursor and the size of buttons and panels.", terms: ["theme", "dark", "light", "cursor", "pen", "dot", "crosshair", "size", "scale"] },
     { id: "notes", label: "Notes", icon: "folder", intro: "Where your notes are kept. Backing up this folder backs up everything.", terms: ["folder", "backup", "location", "files"] },
   ];
 

@@ -96,8 +96,9 @@ export function parseSettings(json: unknown): Settings {
         .slice(0, MAX_CUSTOM_INKS),
     },
     appearance: {
-      theme: a.theme === "light" || a.theme === "dark" ? a.theme : d.appearance.theme,
-      dock: a.dock === "minimal" ? "minimal" : "case",
+      // Version 1 was dark by default; the app now starts light.
+      theme: !v1 && (a.theme === "light" || a.theme === "dark") ? a.theme : d.appearance.theme,
+      cursor: a.cursor === "ring" || a.cursor === "crosshair" || a.cursor === "none" ? a.cursor : "dot",
       uiScale: a.uiScale === "auto" || a.uiScale === undefined ? "auto" : num(a.uiScale, 1, LIMITS.uiScale),
     },
   };

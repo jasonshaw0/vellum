@@ -7,7 +7,7 @@
   import type { WritingKind } from "../../settings/types";
   import { assignPreset, setSlotWidth, slotPreset, TOOL_LABELS } from "../../tools/slots";
   import Button from "../kit/Button.svelte";
-  import PenGlyph from "../kit/PenGlyph.svelte";
+  import ToolGlyph from "../kit/ToolGlyph.svelte";
   import Row from "../kit/Row.svelte";
   import StrokeControl from "../kit/StrokeControl.svelte";
   import type { SettingsStore } from "./store.svelte";
@@ -26,7 +26,7 @@
 <h3 class="section-label">Writing tools</h3>
 {#each WRITING_KINDS as k, i (k)}
   <div class="slot">
-    <span class="glyph" aria-hidden="true"><PenGlyph kind={k} ink={tools.slots[k].ink} orientation="right" length={84} /></span>
+    <span class="glyph" aria-hidden="true"><ToolGlyph kind={k} orientation="right" length={84} /></span>
     <div class="name">
       <b>{TOOL_LABELS[k]}</b>
       <span>Key {i + 1} · <i class="dot" style:background={inkCss(tools.slots[k].ink)}></i>{inkLabel(tools.slots[k].ink)}</span>

@@ -20,9 +20,10 @@ const prepare = (s: { raw: RawSample[]; pen: PenPreset; seed: number; id?: strin
   seed: s.seed,
 });
 
-function setup(opts: { readonly?: boolean; strokes?: Stroke[]; size?: "a4" | "infinite"; mode?: string } = {}) {
+function setup(opts: { readonly?: boolean; strokes?: Stroke[]; size?: "a4" | "infinite"; strip?: boolean } = {}) {
   const store = new Map<string, string>();
-  if (opts.mode) store.set(STORAGE.mode, opts.mode);
+  // Most tests write in the strip; it is off by default in the app.
+  store.set(STORAGE.strip, opts.strip === false ? "0" : "1");
   let current: Settings = parseSettings({ version: 2 });
   const settings = {
     get current() {
@@ -143,13 +144,22 @@ describe("NotebookController", () => {
     expect(t.c.toPage(x, y)).not.toEqual(frozen);
   });
 
-  it("finishes a stroke in the mode it started in", () => {
+  it("finishes a stroke where it started when the strip is put away", () => {
     const [x, y] = stripPoint(t.c, 0.2, 0.6);
     t.c.router.onStart({ ...t.c.toPage(x, y), p: 0.5, t: 0 });
     t.c.router.onMove([{ ...t.c.toPage(x + 20, y), p: 0.5, t: 8 }], []);
     t.c.run("toggleMode");
-    expect(t.c.mode).toBe("whole");
+    expect(t.c.strip).toBe(false);
     expect(t.doc.strokes).toHaveLength(1);
+  });
+
+  it("starts with the strip put away, writing on the page", () => {
+    const r = setup({ strip: false });
+    expect(r.c.strip).toBe(false);
+    expect(r.c.layout.strip).toBeNull();
+    const a = r.c.sheetRect;
+    penStroke(r.c, [[a.x + 300, a.y + 300], [a.x + 340, a.y + 320]]);
+    expect(r.doc.strokes).toHaveLength(1);
   });
 
   it("moves to the next sheet after the last line, adding a sheet only when the last has ink", () => {
@@ -167,13 +177,14 @@ describe("NotebookController", () => {
     expect(t.c.sheet).toBe(0);
   });
 
-  it("enters and leaves Focus, and Esc leaves it", () => {
-    t.c.run("toggleMode");
+  it("enters and leaves Focus, keeping the strip as it was, and Esc leaves it", () => {
     t.c.run("focus");
-    expect(t.c.mode).toBe("focus");
+    expect(t.c.focus).toBe(true);
+    expect(t.c.strip).toBe(true);
     expect(t.c.layout.rail).toBeNull();
+    expect(t.c.layout.strip).not.toBeNull();
     t.c.run("escape");
-    expect(t.c.mode).toBe("whole");
+    expect(t.c.focus).toBe(false);
   });
 
   it("pans in strip and whole page modes", () => {
@@ -182,7 +193,7 @@ describe("NotebookController", () => {
     penStroke(t.c, [stripPoint(t.c, 0.5, 0.2), stripPoint(t.c, 0.5, 0.9)]);
     expect(t.c.box.y).toBeLessThan(y0 + 1e-9);
     expect(t.doc.strokes).toHaveLength(0);
-    t.c.setMode("whole");
+    t.c.setStrip(false);
     t.c.run("zoomIn");
     const cam = t.c.cam;
     const a = t.c.sheetRect;
@@ -207,11 +218,11 @@ describe("NotebookController", () => {
 
   it("remembers the mode and the box per note", () => {
     t.c.run("toggleMode");
-    t.c.setMode("strip");
+    t.c.setStrip(true);
     t.c.run("newLine");
     t.c.run("newLine");
     const line = t.c.line;
-    expect(t.store.get(STORAGE.mode)).toBe("strip");
+    expect(t.store.get(STORAGE.strip)).toBe("1");
     const again = new NotebookController({
       doc: t.doc,
       readonly: false,

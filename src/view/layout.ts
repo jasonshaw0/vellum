@@ -3,22 +3,25 @@
 // scaled by it). Rects are in screen pixels.
 import type { Rect } from "./mapper";
 
-export type DeskMode = "strip" | "whole" | "focus";
+export interface DeskView {
+  /** The writing strip is out. */
+  strip: boolean;
+  /** Focus: the page alone, no top bar, tool case or page map. */
+  focus: boolean;
+}
 
 export interface DeskLayout {
   /** Interface scale actually used. */
   k: number;
   topBar: Rect;
-  /** The leather tool case (strip and whole page). */
+  /** The leather tool case (not in Focus). */
   rail: Rect | null;
   /** Where the page sheet sits; the sheet fills its width. */
   pageArea: Rect;
-  /** Page map on the right (strip and whole page). */
+  /** Page map on the right (not in Focus). */
   nav: Rect | null;
-  /** The writing strip (strip mode only). */
+  /** The writing strip, when it is out. */
   strip: Rect | null;
-  /** The floating dock (focus mode only), centred at the bottom; its height depends on its variant. */
-  dockBottom: number | null;
 }
 
 /** Design sizes at k = 1 (CSS px of the 1440 × 900 wireframes). */
@@ -37,7 +40,6 @@ export const DESK = {
   stripGap: 16,
   focusPageX: 96,
   focusTop: 24,
-  dockBottom: 24,
 } as const;
 
 /** Interface size for a window: grows with the window from 1× (1440 × 900) up to 1.75×, in eighths. */
@@ -46,32 +48,25 @@ export function autoScale(w: number, h: number): number {
   return Math.min(1.75, Math.max(1, Math.floor(raw * 8) / 8));
 }
 
-export function deskLayout(viewport: { w: number; h: number }, mode: DeskMode, opts: { stripHeight: number; k: number }): DeskLayout {
+export function deskLayout(viewport: { w: number; h: number }, view: DeskView, opts: { stripHeight: number; k: number }): DeskLayout {
   const { w, h } = viewport;
   const k = opts.k;
   const d = (v: number) => Math.round(v * k);
-  const topBar = { x: 0, y: 0, w, h: mode === "focus" ? 0 : d(DESK.topBar) };
+  const strip = view.strip
+    ? (() => {
+        const sh = Math.max(d(120), Math.round(opts.stripHeight * h));
+        return { x: d(DESK.stripInset), y: h - d(DESK.stripBottom) - sh, w: Math.max(1, w - 2 * d(DESK.stripInset)), h: sh };
+      })()
+    : null;
 
-  if (mode === "focus") {
+  if (view.focus) {
     const x = Math.min(d(DESK.focusPageX), Math.round(w * 0.08));
-    return {
-      k,
-      topBar,
-      rail: null,
-      nav: null,
-      strip: null,
-      pageArea: { x, y: d(DESK.focusTop), w: Math.max(1, w - 2 * x), h: Math.max(1, h - d(DESK.focusTop)) },
-      dockBottom: d(DESK.dockBottom),
-    };
+    const top = d(DESK.focusTop);
+    const bottom = strip ? strip.y - d(DESK.stripGap) : h;
+    return { k, topBar: { x: 0, y: 0, w, h: 0 }, rail: null, nav: null, strip, pageArea: { x, y: top, w: Math.max(1, w - 2 * x), h: Math.max(1, bottom - top) } };
   }
 
-  const strip =
-    mode === "strip"
-      ? (() => {
-          const sh = Math.max(d(120), Math.round(opts.stripHeight * h));
-          return { x: d(DESK.stripInset), y: h - d(DESK.stripBottom) - sh, w: Math.max(1, w - 2 * d(DESK.stripInset)), h: sh };
-        })()
-      : null;
+  const topBar = { x: 0, y: 0, w, h: d(DESK.topBar) };
   const pageTop = d(DESK.pageTop);
   const pageBottom = strip ? strip.y - d(DESK.stripGap) : h - d(DESK.edge);
   const navX = w - d(DESK.navGap) - d(DESK.navW);
@@ -85,7 +80,6 @@ export function deskLayout(viewport: { w: number; h: number }, mode: DeskMode, o
     nav: { x: navX, y: pageTop, w: d(DESK.navW), h: pageArea.h },
     pageArea,
     strip,
-    dockBottom: null,
   };
 }
 

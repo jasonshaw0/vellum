@@ -18,6 +18,7 @@ export interface OverlayState {
   moving: PreparedStroke[];
   pitch: number;
   advanceZone: number;
+  cursor: "dot" | "ring" | "crosshair" | "none";
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -54,20 +55,49 @@ export function paintTools(ctx: CanvasRenderingContext2D, v: ViewTransform, s: O
   }
 }
 
-/** The nib cursor: a ring with a dot, drawn where the pen is (the system cursor is hidden). */
+/**
+ * The pen cursor, drawn where the pen is (the system cursor is hidden over the writing
+ * area). Sizes are in screen pixels, so it stays small however far the strip magnifies.
+ */
 export function paintNib(ctx: CanvasRenderingContext2D, v: ViewTransform, s: OverlayState): void {
-  if (!s.hover || s.tool === "eraser") return;
+  if (!s.hover || s.tool === "eraser" || s.cursor === "none") return;
   const c = COLORS[s.theme];
   const px = 1 / v.scale;
-  ctx.strokeStyle = c["ui-muted"];
-  ctx.lineWidth = 1.5 * px;
-  ctx.beginPath();
-  ctx.arc(s.hover.x, s.hover.y, 13 * px, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.fillStyle = c["ui-ink"];
-  ctx.beginPath();
-  ctx.arc(s.hover.x, s.hover.y, 4 * px, 0, Math.PI * 2);
-  ctx.fill();
+  const { x, y } = s.hover;
+  ctx.save();
+  if (s.cursor === "dot") {
+    ctx.globalAlpha = 0.7;
+    ctx.fillStyle = c["ui-ink"];
+    ctx.beginPath();
+    ctx.arc(x, y, 2 * px, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (s.cursor === "ring") {
+    ctx.globalAlpha = 0.6;
+    ctx.strokeStyle = c["ui-muted"];
+    ctx.lineWidth = 1 * px;
+    ctx.beginPath();
+    ctx.arc(x, y, 5 * px, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = c["ui-ink"];
+    ctx.beginPath();
+    ctx.arc(x, y, 1.25 * px, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.globalAlpha = 0.65;
+    ctx.strokeStyle = c["ui-ink"];
+    ctx.lineWidth = 1 * px;
+    ctx.beginPath();
+    ctx.moveTo(x - 6 * px, y);
+    ctx.lineTo(x - 2 * px, y);
+    ctx.moveTo(x + 2 * px, y);
+    ctx.lineTo(x + 6 * px, y);
+    ctx.moveTo(x, y - 6 * px);
+    ctx.lineTo(x, y - 2 * px);
+    ctx.moveTo(x, y + 2 * px);
+    ctx.lineTo(x, y + 6 * px);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 /** On the page: the segment the strip shows, as an oxblood frame with a tab, and the pen's spot in it. */
@@ -87,11 +117,7 @@ export function paintPageOverlay(ctx: CanvasRenderingContext2D, v: ViewTransform
   ctx.fillStyle = c.oxblood;
   roundRect(ctx, b.x + b.w - 30 * px, b.y + b.h - 3 * px, 30 * px, 6 * px, 3 * px);
   ctx.fill();
-  if (s.hover) {
-    ctx.beginPath();
-    ctx.arc(s.hover.x, s.hover.y, 3 * px, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  paintNib(ctx, v, s);
   paintTools(ctx, v, s);
 }
 

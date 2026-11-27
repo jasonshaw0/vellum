@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The writing screen: the desk with the top bar, the tool case, the page and its map, and
-  // the writing strip (Strip), the page alone (Whole page), or the page with a floating dock
-  // (Focus). Behaviour lives in NotebookController; this wires it to the DOM.
+  // The writing screen: the desk with the top bar, the tool case, the page and its map; the
+  // writing strip when it is out (M); Focus (F) shows the page alone with a small floating
+  // toolbar. Behaviour lives in NotebookController; this wires it to the DOM.
   import { onMount, untrack } from "svelte";
   import { isTauri } from "@tauri-apps/api/core";
   import type { InkRef } from "../../ink/inks";
@@ -33,7 +33,7 @@
   import PageNavigator from "./PageNavigator.svelte";
   import SheetView, { type SheetPaint } from "./SheetView.svelte";
   import ToolDock from "./ToolDock.svelte";
-  import ToolRail from "./ToolRail.svelte";
+  import ToolRail, { RAIL_HEIGHT } from "./ToolRail.svelte";
   import TopBar from "./TopBar.svelte";
   import WritingStrip from "./WritingStrip.svelte";
 
@@ -113,10 +113,11 @@
     moving: ctl.drag ? ctl.prepared.filter((x) => ctl.liveSelection.includes(x.id)) : [],
     pitch: ctl.pitch,
     advanceZone: s.writing.advanceZone,
+    cursor: s.appearance.cursor,
   });
   const pageOverlay = $derived.by(() => {
     const o = overlayState;
-    if (ctl.mode === "strip") return (ctx: CanvasRenderingContext2D, v: Parameters<typeof paintTools>[1]) => paintPageOverlay(ctx, v, o);
+    if (ctl.strip) return (ctx: CanvasRenderingContext2D, v: Parameters<typeof paintTools>[1]) => paintPageOverlay(ctx, v, o);
     return (ctx: CanvasRenderingContext2D, v: Parameters<typeof paintTools>[1]) => {
       paintNib(ctx, v, o);
       paintTools(ctx, v, o);
@@ -144,6 +145,48 @@
     p.settings.update((x) => {
       x.tools = setSlotWidth(x.tools, t, mm);
     });
+  }
+
+  // ---------- the Focus toolbar: where it floats, and whether it is folded ----------
+  const DOCK_KEY = "vellum.focus.dock";
+  /** Its top-left as a share of the window, so it stays put when the window changes; null = home. */
+  let dockPos: { fx: number; fy: number } | null = $state(null);
+  let dockW = $state(0);
+  let dockH = $state(0);
+  let dragging: { fx: number; fy: number } | null = $state(null);
+  try {
+    const saved = JSON.parse(load(DOCK_KEY) ?? "null");
+    if (saved && typeof saved.fx === "number" && typeof saved.fy === "number") dockPos = { fx: saved.fx, fy: saved.fy };
+    if (saved?.folded === true) ctl.dockOpen = false;
+  } catch {
+    // home
+  }
+  function saveDock() {
+    save(DOCK_KEY, JSON.stringify({ ...(dockPos ?? {}), folded: !ctl.dockOpen }));
+  }
+  // T folds and unfolds it too.
+  $effect(() => {
+    void ctl.dockOpen;
+    untrack(saveDock);
+  });
+  /** Home: centred at the bottom, above the strip when it is out. */
+  const dockHome = $derived({ x: (ctl.vw - dockW) / 2, y: (layout.strip ? layout.strip.y - 12 * k : ctl.vh - 24 * k) - dockH });
+  const dockAt = $derived.by(() => {
+    const p = dragging ?? dockPos;
+    const x = p ? p.fx * ctl.vw : dockHome.x;
+    const y = p ? p.fy * ctl.vh : dockHome.y;
+    return { x: Math.max(8, Math.min(ctl.vw - dockW - 8, x)), y: Math.max(8, Math.min(ctl.vh - dockH - 8, y)) };
+  });
+  let dragFrom: { x: number; y: number } | null = null;
+  function dragDock(dx: number, dy: number, done: boolean) {
+    dragFrom ??= { ...dockAt };
+    const fx = (dragFrom.x + dx) / ctl.vw, fy = (dragFrom.y + dy) / ctl.vh;
+    if (done) {
+      dragging = null;
+      dragFrom = null;
+      dockPos = { fx, fy };
+      saveDock();
+    } else dragging = { fx, fy };
   }
 
   // ---------- note menu ----------
@@ -188,7 +231,7 @@
       syncPan(e);
       tap = null;
       const pt = { x: e.clientX, y: e.clientY };
-      if (ctl.mode === "strip" && (e.pointerType === "pen" || e.pointerType === "mouse") && e.button === 0 && inRect(layout.pageArea, pt)) {
+      if (ctl.strip && (e.pointerType === "pen" || e.pointerType === "mouse") && e.button === 0 && inRect(layout.pageArea, pt)) {
         tap = { id: e.pointerId, ...pt, t: e.timeStamp };
       }
     };
@@ -254,7 +297,7 @@
     // Wheel over the page map scrolls its list instead.
     if (t?.closest(".map .list")) return;
     ctl.wheel(e);
-    if (ctl.mode !== "strip") e.preventDefault();
+    if (!ctl.strip) e.preventDefault();
   }
 
   onMount(() => {
@@ -286,7 +329,7 @@
   const applyLabel = $derived(TOOL_LABELS[ctl.applyKind ?? ctl.lastWriting]);
 </script>
 
-<div class="desk" class:focus={ctl.mode === "focus"}>
+<div class="desk" class:focus={ctl.focus}>
   <!-- The sheet lying on the desk, with the next ones peeking out beneath it. -->
   {#each { length: below } as _, i (i)}
     <div class="sheet-below" style:left="{sheetRect.x + 4 * (below - i)}px" style:top="{sheetRect.y + 5 * (below - i)}px" style:width="{sheetRect.w - 4 * (below - i)}px" style:height="{sheetRect.h}px"></div>
@@ -300,7 +343,7 @@
       version={ctl.docVersion}
       {paint}
       {fontsVersion}
-      live={ctl.mode === "strip" ? null : ctl.live}
+      live={ctl.strip ? null : ctl.live}
       fade={ctl.fade}
       selection={ctl.selectionBox}
       selectionColor={C.oxblood}
@@ -318,27 +361,28 @@
   <div class="surface" class:writing={ctl.penWriting} class:panning={ctl.panHeld} class:grabbing={ctl.pan !== null} bind:this={surface}></div>
 
   {#if layout.strip}
-    <div class="chrome" style:left="{layout.strip.x}px" style:top="{layout.strip.y}px" style:width="{layout.strip.w}px" style:height="{layout.strip.h}px">
-      <div class="zoomed" style:zoom={k} style:width="{layout.strip.w / k}px" style:height="{layout.strip.h / k}px">
+    <div class="chrome see-through" style:left="{layout.strip.x}px" style:top="{layout.strip.y}px" style:width="{layout.strip.w}px" style:height="{layout.strip.h}px">
+      <div class="zoomed see-through" style:zoom={k} style:width="{layout.strip.w / k}px" style:height="{layout.strip.h / k}px">
         <WritingStrip line={ctl.line} zoom={ctl.stripZoom} onzoom={(z) => ctl.setZoomLines(ctl.box.lines * (ctl.stripZoom / z))} onadvance={() => ctl.run("advance")} {advanceKey} />
       </div>
     </div>
   {/if}
 
-  {#if ctl.mode !== "focus"}
+  {#if !ctl.focus}
     <div class="chrome" style:left="0px" style:top="0px" style:width="{layout.topBar.w}px">
       <div class="zoomed" style:zoom={k} style:width="{layout.topBar.w / k}px">
         <TopBar
           course={p.course.name}
           note={p.noteTitle}
-          mode={ctl.mode}
+          strip={ctl.strip}
           saveState={p.saveError ? "error" : "saved"}
           savedAt={p.savedAt}
           saveError={p.saveError}
           canUndo={ctl.canUndo}
           canRedo={ctl.canRedo}
           readonly={ctl.readonly}
-          onmode={(m) => ctl.setMode(m)}
+          onstrip={(on) => ctl.setStrip(on)}
+          onfocus={() => ctl.setFocus(true)}
           onundo={() => ctl.run("undo")}
           onredo={() => ctl.run("redo")}
           onlibrary={() => ctl.run("library")}
@@ -349,7 +393,8 @@
     </div>
     {#if layout.rail}
       <div class="chrome" style:left="{layout.rail.x}px" style:top="{layout.rail.y}px">
-        <div class="zoomed" style:zoom={k}>
+        <!-- Shrinks to fit a short window (or one with the strip out). -->
+        <div class="zoomed" style:zoom={k * Math.min(1, layout.rail.h / (RAIL_HEIGHT * k))}>
           <ToolRail
             tools={s.tools}
             active={ctl.tool}
@@ -358,6 +403,7 @@
             onink={setInk}
             onwidth={setWidth}
             oncustomink={(el) => (picker = { anchor: anchorOf(el), kind: ctl.applyKind ?? ctl.tool })}
+            onlab={() => ctl.run("penLab")}
           />
         </div>
       </div>
@@ -386,27 +432,35 @@
     <div class="focus-top" role="presentation" style:height="{layout.pageArea.y}px" onpointerdown={dragFromBar}></div>
     <div class="chrome focus-corner">
       <div class="zoomed corner" style:zoom={k}>
-        <IconButton icon="collapse" label="Leave Focus (Esc)" tone="bare" size={36} onclick={() => ctl.setMode("strip")} />
+        <IconButton icon="strip" label="Writing strip (M)" tone="bare" pressed={ctl.strip} size={36} onclick={() => ctl.setStrip(!ctl.strip)} />
+        <IconButton icon="collapse" label="Leave Focus (F or Esc)" tone="bare" size={36} onclick={() => ctl.setFocus(false)} />
         <WindowControls />
       </div>
     </div>
-    {#if ctl.dockOpen && layout.dockBottom !== null}
-      <div class="chrome dock" style:bottom="{layout.dockBottom}px">
-        <div class="zoomed" style:zoom={k}>
-          <ToolDock
-            variant={s.appearance.dock}
-            tools={s.tools}
-            active={ctl.tool}
-            applyKind={ctl.applyKind}
-            onpick={(t) => ctl.pick(t)}
-            onink={setInk}
-            onwidth={setWidth}
-            oncustomink={(el) => (picker = { anchor: anchorOf(el), kind: ctl.applyKind ?? ctl.tool })}
-            onexit={() => ctl.run("escape")}
-          />
-        </div>
+    <div class="chrome" bind:clientWidth={dockW} bind:clientHeight={dockH} style:left="{dockAt.x}px" style:top="{dockAt.y}px">
+      <div class="zoomed" style:zoom={k}>
+        <ToolDock
+          tools={s.tools}
+          active={ctl.tool}
+          applyKind={ctl.applyKind}
+          folded={!ctl.dockOpen}
+          onpick={(t) => ctl.pick(t)}
+          onink={setInk}
+          onwidth={setWidth}
+          oncustomink={(el) => (picker = { anchor: anchorOf(el), kind: ctl.applyKind ?? ctl.tool })}
+          onlab={() => ctl.run("penLab")}
+          onfold={(f) => {
+            ctl.dockOpen = !f;
+            saveDock();
+          }}
+          ondrag={dragDock}
+          onhome={() => {
+            dockPos = null;
+            saveDock();
+          }}
+        />
       </div>
-    {/if}
+    </div>
   {/if}
 
   {#if ctl.applyAt}
@@ -490,9 +544,9 @@
     position: absolute;
     z-index: 3;
   }
-  .dock {
-    left: 50%;
-    transform: translateX(-50%);
+  /* Only the strip's controls take the pen; the rest of its frame lets it through. */
+  .see-through {
+    pointer-events: none;
   }
   .focus-top {
     position: absolute;

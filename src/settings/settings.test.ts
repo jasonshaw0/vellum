@@ -41,11 +41,11 @@ describe("parseSettings", () => {
     expect(s.tools.active).toBe("fountain");
     expect(s.tools.customInks).toHaveLength(8);
   });
-  it("keeps the paper, writing and keys of a version 1 file, and resets its tools", () => {
+  it("keeps the paper, writing and keys of a version 1 file, and resets its tools and theme", () => {
     const s = parseSettings({ version: 1, paper: { spacing: 64, paperColor: "#ffffff" }, tools: { pinned: ["a"] }, appearance: { theme: "dark" } });
     expect(s.paper.pitch).toBe(45);
     expect(s.paper.paperColor).toBe("auto");
     expect(s.tools).toEqual(DEFAULT_SETTINGS.tools);
-    expect(s.appearance.theme).toBe("dark");
+    expect(s.appearance.theme).toBe("light"); // version 1 was dark by default; the app starts light now
   });
 });
