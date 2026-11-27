@@ -13,6 +13,7 @@
 
 <div class="welcome">
   <div class="card">
+    <img class="logo" src="/vellum.svg" alt="" width="72" height="72" />
     <h1>Vellum</h1>
     {#if reason}
       <p class="reason">{reason}</p>
@@ -45,6 +46,10 @@
     border-radius: 14px;
     background: var(--panel);
     border: 1px solid var(--line);
+  }
+  .logo {
+    display: block;
+    margin-bottom: 0.9rem;
   }
   h1 {
     margin: 0 0 0.8rem;
