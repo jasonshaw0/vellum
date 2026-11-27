@@ -53,7 +53,7 @@
 <div class="controls">
   {#if locked}
     <div class="banner">
-      Built-in pen — <button onclick={onduplicate}>Duplicate to edit</button>
+      Built-in pens are read-only <button onclick={onduplicate}>Duplicate to edit</button>
     </div>
   {/if}
 
@@ -75,11 +75,7 @@
         {#each PEN_LOOKS as l (l)}<option value={l}>{LOOK_LABELS[l]}</option>{/each}
       </select>
     </label>
-    <label class="row">
-      <span>Colour</span>
-      <input type="color" value={pen.color} oninput={(e) => edit((p) => (p.color = (e.currentTarget as HTMLInputElement).value))} />
-    </label>
-    <Slider label="Size" value={pen.size} min={0.5} max={40} step={0.1} disabled={locked} onchange={(v) => edit((p) => (p.size = v))} />
+    <p class="hint">Ink and width come from the tool case; these settings shape how the pen behaves.</p>
     <Slider label="Opacity" value={pen.opacity} min={0.05} max={1} step={0.01} disabled={locked} onchange={(v) => edit((p) => (p.opacity = v))} />
   </fieldset>
 
@@ -149,12 +145,12 @@
   {/if}
 
   <fieldset disabled={locked}>
-    <legend>Blend</legend>
+    <legend>Layer</legend>
     <label class="row">
-      <span>Mode</span>
-      <select value={pen.blend} onchange={(e) => edit((p) => (p.blend = (e.currentTarget as HTMLSelectElement).value as PenPreset["blend"]))}>
-        <option value="source-over">Normal</option>
-        <option value="multiply">Multiply (highlighter)</option>
+      <span>Paint</span>
+      <select value={pen.layer} onchange={(e) => edit((p) => (p.layer = (e.currentTarget as HTMLSelectElement).value as PenPreset["layer"]))}>
+        <option value="ink">On top, like ink</option>
+        <option value="under">Under the ink (highlighter)</option>
       </select>
     </label>
   </fieldset>
@@ -164,53 +160,86 @@
   .controls {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
-    padding: 0.75rem;
+    gap: var(--space-3);
+    padding: var(--space-5) var(--space-4);
+    min-width: 0;
   }
   .banner {
-    font-size: 0.8rem;
-    background: var(--selected);
-    padding: 0.5rem;
-    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    background: var(--oxblood-soft);
+    color: var(--oxblood);
+    font: 500 13px/18px var(--font-ui);
+  }
+  .banner button {
+    appearance: none;
+    padding: 4px 10px;
+    border: 1px solid var(--oxblood);
+    border-radius: var(--radius-pill);
+    background: none;
+    color: var(--oxblood);
+    font: 500 12px/16px var(--font-ui);
   }
   fieldset {
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 0.5rem 0.75rem 0.75rem;
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: var(--space-1);
+    min-width: 0;
     margin: 0;
+    padding: var(--space-2) 0 var(--space-3);
+    border: 0;
+    border-bottom: 1px solid var(--line);
   }
   fieldset:disabled {
     opacity: 0.6;
   }
   legend {
-    font-size: 0.75rem;
+    padding: 0;
+    margin-bottom: var(--space-2);
+    font: 600 11px/14px var(--font-ui);
+    letter-spacing: 0.14em;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--muted);
-    padding: 0 0.25rem;
+    color: var(--ui-muted);
   }
   .row {
     display: grid;
-    grid-template-columns: 7.5rem 1fr;
+    grid-template-columns: 108px minmax(0, 1fr);
     align-items: center;
-    gap: 0.5rem;
-    font-size: 0.8rem;
+    gap: var(--space-2);
+    min-height: 34px;
+    font: 400 13px/18px var(--font-ui);
   }
   .row span {
-    color: var(--muted);
+    color: var(--ui-muted);
+  }
+  .row input,
+  .row select {
+    width: 100%;
+    min-width: 0;
+    height: 30px;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--paper);
+    color: var(--ui-ink);
+    font: 400 13px/18px var(--font-ui);
   }
   .check {
-    font-size: 0.8rem;
     display: flex;
-    gap: 0.4rem;
+    gap: var(--space-2);
     align-items: center;
+    font: 400 13px/18px var(--font-ui);
+  }
+  .check input {
+    accent-color: var(--oxblood);
   }
   .hint {
-    font-size: 0.75rem;
-    color: var(--muted);
     margin: 0;
+    font: 400 12px/16px var(--font-ui);
+    color: var(--ui-muted);
   }
 </style>

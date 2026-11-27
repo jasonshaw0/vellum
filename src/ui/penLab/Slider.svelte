@@ -30,20 +30,23 @@
 <style>
   .row {
     display: grid;
-    grid-template-columns: 7.5rem 1fr 3.5rem;
+    grid-template-columns: 108px minmax(0, 1fr) 48px;
     align-items: center;
-    gap: 0.5rem;
-    font-size: 0.8rem;
+    gap: var(--space-2);
+    min-height: 32px;
+    font: 400 13px/18px var(--font-ui);
   }
   .label {
-    color: var(--muted);
+    color: var(--ui-muted);
   }
   .value {
     text-align: right;
     font-variant-numeric: tabular-nums;
+    color: var(--ui-ink);
   }
   input {
     width: 100%;
-    accent-color: var(--accent);
+    min-width: 0;
+    accent-color: var(--oxblood);
   }
 </style>

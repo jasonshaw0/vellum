@@ -2,6 +2,9 @@
   import { ACTIONS, ACTION_IDS, MAX_BINDINGS, type ActionId } from "../../keys/actions";
   import { CAPTURE_START, captureStep, findConflict, formatBinding, matches, sameBinding, type Binding, type CaptureState } from "../../keys/binding";
   import { rebind, removeBinding, resetAction } from "../../keys/edit";
+  import { overlays } from "../overlay/stack.svelte";
+  import Button from "../kit/Button.svelte";
+  import Icon from "../kit/Icon.svelte";
   import type { SettingsStore } from "./store.svelte";
 
   interface Props {
@@ -11,6 +14,9 @@
 
   const keys = $derived(settings.current.keys);
   const GROUPS = ["Writing", "Tools", "Box", "App"] as const;
+  const GROUP_LABELS: Record<(typeof GROUPS)[number], string> = { Writing: "Writing", Tools: "Tools", Box: "The strip", App: "App" };
+  /** "Ctrl+Shift+Z" as separate keycaps. */
+  const caps = (b: Binding) => formatBinding(b).split("+");
   const label = (id: ActionId) => ACTIONS.find((a) => a.id === id)?.label ?? id;
 
   /** Which chip is being rebound: an existing one (index) or the "+" chip (null). */
@@ -42,10 +48,12 @@
     apply(cap.action, cap.index, binding);
   }
 
-  // While capturing, every key event is ours: nothing reaches the notebook, and Esc only cancels the capture.
+  // While capturing, every key event is ours: nothing reaches the notebook, and Esc only
+  // cancels the capture (it is the top overlay, so Esc doesn't close Settings).
   $effect(() => {
     const cap = capturing;
     if (!cap) return;
+    const remove = overlays.push(() => (capturing = null));
     const feed = (e: KeyboardEvent, type: "down" | "up") => {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -59,6 +67,7 @@
     window.addEventListener("keydown", down, true);
     window.addEventListener("keyup", up, true);
     return () => {
+      remove();
       window.removeEventListener("keydown", down, true);
       window.removeEventListener("keyup", up, true);
     };
@@ -108,72 +117,84 @@
   }
 </script>
 
-<div class="set-head">
-  <h2>Keys &amp; buttons</h2>
-  <button type="button" class="set-reset" onclick={resetAll}>Reset all</button>
+<div class="top">
+  <Button variant="default" size="sm" icon="reset" onclick={resetAll}>Reset all</Button>
 </div>
-<p class="intro">Tablet keys and pen buttons arrive as key presses. Click a key to change it, or + to add another. Press one while this is open to see which row it triggers.</p>
 
 {#each GROUPS as group (group)}
-  <h3>{group}</h3>
+  <h3 class="section-label">{GROUP_LABELS[group]}</h3>
   {#each ACTIONS.filter((a) => a.group === group) as a (a.id)}
-    <div class="set-row" class:flash={flashing[a.id]}>
-      <span class="set-label">{a.label}</span>
+    <div class="row" class:flash={flashing[a.id]}>
+      <span class="label">{a.label}{#if flashing[a.id]}<em>just pressed</em>{/if}</span>
       <div class="chips">
         {#if conflict?.action === a.id}
           <span class="conflict" role="alert">
-            <b>{formatBinding(conflict.binding)}</b> used by {label(conflict.other)}
-            <button type="button" class="act" onclick={moveHere}>Move it here</button>
-            <button type="button" class="act" onclick={() => (conflict = null)}>Cancel</button>
+            <b>{formatBinding(conflict.binding)}</b> is on {label(conflict.other)}
+            <Button size="sm" onclick={moveHere}>Move it here</Button>
+            <Button size="sm" variant="quiet" onclick={() => (conflict = null)}>Cancel</Button>
           </span>
         {/if}
         {#each keys[a.id] as bind, i (i)}
+          {#if i > 0}<span class="or">or</span>{/if}
           {#if capturing?.action === a.id && capturing.index === i}
-            <span class="chip cap">press a key…</span>
+            <span class="cap">Press a key…</span>
           {:else}
-            <span class="chip">
-              <button type="button" class="face" title="Change this key" onclick={() => start(a.id, i)}>{formatBinding(bind)}</button>
-              <button type="button" class="x" title="Remove" aria-label="Remove {formatBinding(bind)} from {a.label}" onclick={() => settings.update((s) => removeBinding(s.keys, a.id, i))}>×</button>
+            <span class="binding">
+              <button type="button" class="face" title="Change this key" aria-label="Change {formatBinding(bind)} for {a.label}" onclick={() => start(a.id, i)}>
+                {#each caps(bind) as c, j (j)}<kbd>{c}</kbd>{/each}
+              </button>
+              <button type="button" class="x" title="Remove" aria-label="Remove {formatBinding(bind)} from {a.label}" onclick={() => settings.update((s) => removeBinding(s.keys, a.id, i))}><Icon name="close" size={12} /></button>
             </span>
           {/if}
         {/each}
         {#if capturing?.action === a.id && capturing.index === null}
-          <span class="chip cap">press a key…</span>
+          <span class="cap">Press a key…</span>
         {:else if keys[a.id].length < MAX_BINDINGS}
-          <button type="button" class="chip plus" title="Add a key" aria-label="Add a key to {a.label}" onclick={() => start(a.id, null)}>+</button>
+          <button type="button" class="plus" title="Add a key" aria-label="Add a key to {a.label}" onclick={() => start(a.id, null)}><Icon name="plus" size={14} /></button>
+        {:else}
+          <span class="plus-space"></span>
         {/if}
-        <button type="button" class="set-reset row-reset" onclick={() => resetRow(a.id)}>Reset</button>
+        <button type="button" class="reset" title="Reset {a.label}" aria-label="Reset {a.label}" onclick={() => resetRow(a.id)}><Icon name="reset" size={14} /></button>
       </div>
     </div>
   {/each}
 {/each}
 
-<div class="set-row fixed">
-  <span class="set-label">Esc</span>
-  <span class="set-hint">Esc — cancel / close, fixed</span>
-</div>
+<p class="fixed"><kbd>Esc</kbd> always closes and cancels. It can't be rebound.</p>
 
 <style>
-  .intro {
-    margin: 0 44px 8px 0;
-    color: var(--muted);
-    font-size: 0.8rem;
+  .top {
+    display: flex;
+    justify-content: flex-end;
   }
-  h3 {
-    margin: 18px 0 2px;
-    font-size: 0.72rem;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--muted);
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    min-height: 46px;
+    padding: var(--space-1) var(--space-3);
+    border-bottom: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    transition: background-color 0.4s;
   }
-  .set-row {
-    transition: background 0.4s;
-  }
-  .set-row.flash {
-    background: var(--hover);
-    box-shadow: inset 3px 0 0 var(--accent);
+  .row.flash {
+    background: color-mix(in srgb, var(--brass) 18%, var(--paper));
     transition: none;
+  }
+  .label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font: 400 15px/22px var(--font-ui);
+  }
+  .label em {
+    font: 600 11px/14px var(--font-ui);
+    font-style: normal;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    background: var(--brass);
+    color: var(--leather);
   }
   .chips {
     display: flex;
@@ -182,84 +203,104 @@
     justify-content: flex-end;
     gap: 6px;
   }
-  .chip {
+  .binding {
     display: inline-flex;
     align-items: center;
-    min-height: 28px;
-    box-sizing: border-box;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--panel);
-    color: var(--ink);
-    font-size: 0.8rem;
-  }
-  .chip button {
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    height: 26px;
+    border-radius: var(--radius-sm);
   }
   .face {
+    appearance: none;
+    display: inline-flex;
+    gap: 4px;
+    padding: 2px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+  }
+  .face:hover {
+    background: var(--paper-shade);
+  }
+  kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 30px;
+    height: 30px;
     padding: 0 8px;
-    border-radius: 6px 0 0 6px;
+    border: 1px solid var(--line-strong);
+    border-bottom-width: 2px;
+    border-radius: 6px;
+    background: var(--paper);
+    color: var(--ui-ink);
+    font: 500 13px/18px var(--font-ui);
+  }
+  .x,
+  .plus,
+  .reset {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-radius: 50%;
+    border: 0;
+    background: none;
+    color: var(--ui-muted);
   }
   .x {
-    width: 22px;
-    padding: 0;
-    color: var(--muted);
-    border-radius: 0 6px 6px 0;
+    width: 20px;
+    height: 20px;
+    margin-left: -2px;
+    opacity: 0;
   }
-  .face:hover,
-  .x:hover {
-    background: var(--hover);
+  .binding:hover .x,
+  .x:focus-visible {
+    opacity: 1;
   }
   .plus {
-    justify-content: center;
-    width: 28px;
-    padding: 0;
-    border-style: dashed;
-    color: var(--muted);
+    border: 1px solid var(--line);
   }
-  .plus:hover {
-    color: var(--ink);
-    background: var(--hover);
+  .plus-space {
+    width: 26px;
+  }
+  .x:hover,
+  .plus:hover,
+  .reset:hover {
+    background: var(--paper-shade);
+    color: var(--ui-ink);
+  }
+  .or {
+    font: 400 12px/16px var(--font-ui);
+    color: var(--ui-muted);
   }
   .cap {
-    padding: 0 10px;
-    border-color: var(--accent);
-    color: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    height: 30px;
+    padding: 0 var(--space-3);
+    border: 1.5px dashed var(--oxblood);
+    border-radius: 6px;
+    color: var(--oxblood);
+    font: 500 13px/18px var(--font-ui);
   }
   .conflict {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    font-size: 0.78rem;
-    color: var(--muted);
+    gap: var(--space-2);
+    font: 400 13px/18px var(--font-ui);
+    color: var(--ui-muted);
   }
   .conflict b {
-    color: var(--ink);
+    color: var(--ui-ink);
     font-weight: 600;
   }
-  .act {
-    padding: 3px 8px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: none;
-    color: var(--ink);
-    font-size: 0.78rem;
-  }
-  .act:hover {
-    background: var(--hover);
-  }
-  .row-reset {
-    margin-left: 6px;
-  }
   .fixed {
-    margin-top: 8px;
-  }
-  button:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: var(--space-5) var(--space-3) 0;
+    font: 400 13px/18px var(--font-ui);
+    color: var(--ui-muted);
   }
 </style>

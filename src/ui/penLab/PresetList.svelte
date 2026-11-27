@@ -1,40 +1,69 @@
 <script lang="ts">
+  import { inkCss } from "../../ink/inks";
+  import { lookOf } from "../../pens/look";
   import type { PenPreset } from "../../pens/types";
+  import Button from "../kit/Button.svelte";
 
   interface Props {
     presets: PenPreset[];
     selectedId: string;
+    /** The pen in the tool the Lab was opened for. */
+    slotId: string;
     onselect: (id: string) => void;
     onduplicate: (id: string) => void;
     ondelete: (id: string) => void;
   }
-  let { presets, selectedId, onselect, onduplicate, ondelete }: Props = $props();
+  let { presets, selectedId, slotId, onselect, onduplicate, ondelete }: Props = $props();
 
-  // Delete needs a second click (no browser dialogs: they block pen input).
+  // Delete needs a second press (no browser dialogs: they block pen input).
   let armedDelete: string | null = $state(null);
   const selected = $derived(presets.find((p) => p.id === selectedId));
+  const builtins = $derived(presets.filter((p) => p.builtin));
+  const yours = $derived(presets.filter((p) => !p.builtin));
 </script>
 
+{#snippet row(p: PenPreset)}
+  <li>
+    <button
+      type="button"
+      class:selected={p.id === selectedId}
+      aria-current={p.id === selectedId ? "true" : undefined}
+      onclick={() => {
+        armedDelete = null;
+        onselect(p.id);
+      }}
+    >
+      <span class="swatch" style:background={inkCss(p.ink)} style:opacity={p.opacity}></span>
+      <span class="name">{p.name}</span>
+      {#if p.id === slotId}<span class="tag" title="In the case">●</span>{/if}
+      <span class="look">{lookOf(p)}</span>
+    </button>
+  </li>
+{/snippet}
+
 <div class="list">
-  <h2>Pens</h2>
-  <ul>
-    {#each presets as p (p.id)}
-      <li>
-        <button class:selected={p.id === selectedId} onclick={() => { armedDelete = null; onselect(p.id); }}>
-          <span class="swatch" style:background={p.color} style:opacity={p.opacity}></span>
-          <span class="name">{p.name}</span>
-          {#if p.builtin}<span class="tag">built-in</span>{/if}
-        </button>
-      </li>
-    {/each}
-  </ul>
+  <h3 class="section-label">Built in</h3>
+  <ul>{#each builtins as p (p.id)}{@render row(p)}{/each}</ul>
+  <h3 class="section-label">Yours</h3>
+  {#if yours.length}
+    <ul>{#each yours as p (p.id)}{@render row(p)}{/each}</ul>
+  {:else}
+    <p class="empty">Duplicate a pen to make your own.</p>
+  {/if}
   <div class="actions">
-    <button onclick={() => onduplicate(selectedId)}>Duplicate</button>
+    <Button size="sm" icon="copy" onclick={() => onduplicate(selectedId)}>Duplicate</Button>
     {#if selected && !selected.builtin}
       {#if armedDelete === selectedId}
-        <button class="danger" onclick={() => { armedDelete = null; ondelete(selectedId); }}>Click again to delete</button>
+        <Button
+          size="sm"
+          variant="danger"
+          onclick={() => {
+            armedDelete = null;
+            ondelete(selectedId);
+          }}>Press again to delete</Button
+        >
       {:else}
-        <button onclick={() => (armedDelete = selectedId)}>Delete</button>
+        <Button size="sm" variant="quiet" icon="trash" onclick={() => (armedDelete = selectedId)}>Delete</Button>
       {/if}
     {/if}
   </div>
@@ -44,49 +73,43 @@
   .list {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
-    padding: 0.75rem;
-    min-height: 0;
-  }
-  h2 {
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--muted);
-    margin: 0;
+    padding: var(--space-4) var(--space-3);
   }
   ul {
     list-style: none;
     margin: 0;
     padding: 0;
-    overflow-y: auto;
+    display: grid;
+    gap: 2px;
   }
   li button {
+    appearance: none;
     width: 100%;
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.4rem 0.5rem;
+    gap: var(--space-2);
+    height: 36px;
+    padding: 0 var(--space-3);
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     background: none;
+    color: var(--ui-ink);
+    font: 400 14px/20px var(--font-ui);
     text-align: left;
-    font: inherit;
-    color: inherit;
-    cursor: pointer;
   }
   li button:hover {
-    background: var(--hover);
+    background: var(--desk-raised);
   }
   li button.selected {
-    background: var(--selected);
-    box-shadow: inset 2px 0 0 var(--accent);
+    background: var(--paper);
+    font-weight: 500;
+    box-shadow: var(--shadow-pop);
   }
   .swatch {
-    width: 14px;
-    height: 14px;
+    width: 12px;
+    height: 12px;
     border-radius: 50%;
-    border: 1px solid var(--line);
+    box-shadow: inset 0 0 0 1px rgba(127, 127, 127, 0.35);
     flex: none;
   }
   .name {
@@ -96,16 +119,23 @@
     white-space: nowrap;
   }
   .tag {
-    font-size: 0.65rem;
-    color: var(--muted);
+    font-size: 9px;
+    color: var(--oxblood);
+  }
+  .look {
+    font: 400 11px/14px var(--font-ui);
+    color: var(--ui-muted);
+  }
+  .empty {
+    margin: 0 var(--space-3);
+    font: 400 13px/18px var(--font-ui);
+    color: var(--ui-muted);
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
-  }
-  .danger {
-    color: #d4584f;
-    border-color: #d4584f;
+    gap: var(--space-2);
+    margin-top: var(--space-5);
+    padding: 0 var(--space-2);
   }
 </style>

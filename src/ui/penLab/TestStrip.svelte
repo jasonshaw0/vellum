@@ -6,12 +6,18 @@
   import { attachPenCapture } from "../../input/capture";
   import { drawStroke } from "../../render/draw";
   import type { PenPreset } from "../../pens/types";
+  import type { Theme } from "../../styles/tokens";
+  import Button from "../kit/Button.svelte";
+  import SegmentedControl from "../kit/SegmentedControl.svelte";
 
   interface Props {
     pen: PenPreset;
+    theme: Theme;
+    paper: string;
+    rule: string;
     onpressure: (p: number | null) => void;
   }
-  let { pen, onpressure }: Props = $props();
+  let { pen, theme, paper, rule, onpressure }: Props = $props();
 
   const LINES = 5;
   const ZOOMS = [1, 1.5, 2, 3];
@@ -54,9 +60,9 @@
 
   function drawPaper(ctx: CanvasRenderingContext2D) {
     ctx.save();
-    ctx.fillStyle = "#fffdf7";
+    ctx.fillStyle = paper;
     ctx.fillRect(0, 0, PAGE_WIDTH, cssHeight / scale);
-    ctx.strokeStyle = "#b9c7dd";
+    ctx.strokeStyle = rule;
     ctx.lineWidth = 1 / scale;
     ctx.beginPath();
     for (let i = 1; i <= LINES; i++) {
@@ -72,7 +78,7 @@
     clear(ctxBelow);
     drawPaper(ctxBelow);
     const list = skipLast ? strokes.slice(0, -1) : strokes;
-    list.forEach((raw, i) => drawStroke(ctxBelow!, buildStroke(raw, pen, { final: true }), pen, i + 1));
+    list.forEach((raw, i) => drawStroke(ctxBelow!, buildStroke(raw, pen, { final: true }), pen, i + 1, theme));
   }
 
   function resize() {
@@ -85,6 +91,9 @@
   // Re-render everything whenever the pen settings or the size change.
   $effect(() => {
     void pen;
+    void theme;
+    void paper;
+    void rule;
     void scale;
     void cssHeight;
     resize();
@@ -100,7 +109,7 @@
     const t0 = performance.now();
     const g = buildStroke(raw, pen, { final: true });
     const buildMs = performance.now() - t0;
-    if (ctxBelow) drawStroke(ctxBelow, g, pen, strokes.length);
+    if (ctxBelow) drawStroke(ctxBelow, g, pen, strokes.length, theme);
     const duration = raw.length > 1 ? raw[raw.length - 1]!.t - raw[0]!.t : 0;
     stats = { samples: raw.length, points: g.points.length, buildMs, rate: duration > 0 ? Math.round(((raw.length - 1) / duration) * 1000) : 0 };
     onpressure(null);
@@ -109,7 +118,7 @@
   function drawLive(raw: RawSample[]) {
     if (!ctxAbove) return;
     clear(ctxAbove);
-    drawStroke(ctxAbove, buildStroke(raw, pen, { final: false }), pen, strokes.length + 1);
+    drawStroke(ctxAbove, buildStroke(raw, pen, { final: false }), pen, strokes.length + 1, theme);
   }
 
   function stopReplay() {
@@ -210,16 +219,12 @@
 
 <div class="strip">
   <div class="toolbar">
-    <button onclick={replay} disabled={strokeCount === 0}>Replay last</button>
-    <button onclick={clearAll} disabled={strokeCount === 0}>Clear</button>
-    <button onclick={copyStrokes} disabled={strokeCount === 0} title="Copy raw pen data as JSON (for test fixtures)">Copy strokes JSON</button>
-    <label>
-      Zoom
-      <select bind:value={zoom}>
-        {#each ZOOMS as z (z)}<option value={z}>{z}×</option>{/each}
-      </select>
-    </label>
+    <Button size="sm" icon="undo" onclick={replay} disabled={strokeCount === 0}>Replay last</Button>
+    <Button size="sm" icon="trash" onclick={clearAll} disabled={strokeCount === 0}>Clear</Button>
+    <Button size="sm" icon="copy" variant="quiet" onclick={copyStrokes} disabled={strokeCount === 0} title="Copy raw pen data as JSON (for test fixtures)">Copy strokes</Button>
     <span class="copied">{copied}</span>
+    <span class="grow"></span>
+    <SegmentedControl label="Zoom" size="sm" value={String(zoom)} onchange={(v) => (zoom = Number(v))} options={ZOOMS.map((z) => ({ value: String(z), label: `${z}×` }))} />
   </div>
   <div class="canvases" bind:this={wrap} style:height="{cssHeight}px">
     <canvas bind:this={below} style:width="{cssWidth}px" style:height="{cssHeight}px"></canvas>
@@ -248,15 +253,19 @@
     font-size: 0.8rem;
   }
   .copied {
-    color: var(--muted);
+    color: var(--ui-muted);
+  }
+  .grow {
+    flex: 1;
   }
   .canvases {
     position: relative;
     width: 100%;
     overflow: hidden;
     border: 1px solid var(--line);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: var(--paper);
+    box-shadow: var(--shadow-page);
   }
   canvas {
     position: absolute;
@@ -267,8 +276,8 @@
     cursor: crosshair;
   }
   .stats {
-    font-size: 0.75rem;
-    color: var(--muted);
+    font: 400 13px/18px var(--font-ui);
+    color: var(--ui-muted);
     margin: 0;
     font-variant-numeric: tabular-nums;
   }

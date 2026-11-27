@@ -88,29 +88,29 @@
   }
   .frame {
     fill: var(--paper);
-    stroke: var(--paper-line);
+    stroke: var(--line);
   }
   .grid {
-    stroke: var(--paper-line);
+    stroke: var(--line);
     stroke-dasharray: 2 3;
   }
   .arm {
-    stroke: var(--paper-muted);
+    stroke: var(--ui-muted);
   }
   .curve {
     fill: none;
-    stroke: var(--paper-ink);
+    stroke: var(--ink-navy);
     stroke-width: 2;
   }
   .handle {
-    fill: var(--accent);
+    fill: var(--oxblood);
     cursor: grab;
   }
   .live {
-    fill: #d6453d;
+    fill: var(--brass);
   }
   .disabled .handle {
-    fill: var(--paper-muted);
+    fill: var(--ui-muted);
     cursor: default;
   }
 </style>

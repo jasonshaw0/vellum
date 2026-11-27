@@ -1,131 +1,172 @@
 <script lang="ts">
+  // The Pen Lab: tune how a pen behaves (smoothing, pressure, nib, ends) and try it on a
+  // test strip, in the ink and width of the tool it was opened for. Built-in pens are
+  // read-only; "Duplicate" makes an editable copy, and "Use for …" puts it in the tool case.
   import { untrack } from "svelte";
+  import { mmToUnits } from "../../engine/constants";
   import type { PresetStore } from "../../pens/store";
   import type { PenPreset } from "../../pens/types";
-  import { load, save } from "../storage";
+  import type { WritingKind } from "../../settings/types";
+  import { COLORS } from "../../styles/tokens";
+  import { assignPreset, copyName, slotPreset, TOOL_LABELS } from "../../tools/slots";
+  import Button from "../kit/Button.svelte";
+  import IconButton from "../kit/IconButton.svelte";
+  import Sheet from "../kit/Sheet.svelte";
+  import type { SettingsStore } from "../settings/store.svelte";
   import PenControls from "./PenControls.svelte";
   import PresetList from "./PresetList.svelte";
   import TestStrip from "./TestStrip.svelte";
 
   interface Props {
-    /** Owned by the notebook, which also persists it. */
-    store: PresetStore;
-    /** Called after any change to the store. */
-    onstorechange: () => void;
-    onclose: () => void;
-    /** Pen to show first (the notebook's active pen). */
-    initialId?: string;
+    pens: PresetStore;
+    settings: SettingsStore;
+    /** The tool the Lab was opened for: its ink and width are used on the test strip. */
+    kind: WritingKind;
+    /** Called after any change to the pens (App saves them). */
+    onpenschange(): void;
+    onclose(): void;
   }
-  let { store, onstorechange, onclose, initialId }: Props = $props();
+  let { pens, settings, kind, onpenschange, onclose }: Props = $props();
 
-  const SELECTED_KEY = "vellum.lab.selected";
-
-  // The store is a plain object; bump this to make Svelte re-read it.
   let version = $state(0);
-  // Only the starting selection comes from props; after that the Lab tracks its own.
-  let selectedId = $state(untrack(() => store.get(initialId ?? load(SELECTED_KEY) ?? "")?.id ?? store.list()[0]!.id));
+  let selectedId = $state(untrack(() => slotPreset(kind, settings.current.tools, pens).id));
   let livePressure: number | null = $state(null);
 
   const presets = $derived.by(() => {
     void version;
-    return store.list();
+    return pens.list();
   });
   const pen = $derived.by(() => {
     void version;
-    return store.get(selectedId) ?? store.list()[0]!;
+    return pens.get(selectedId) ?? pens.list()[0]!;
   });
+  const slot = $derived(settings.current.tools.slots[kind]);
+  const inSlot = $derived(slot.preset === pen.id);
+  /** What the test strip writes with: this pen in the tool's ink and width. */
+  const testPen: PenPreset = $derived({ ...pen, ink: slot.ink, size: mmToUnits(slot.mm) });
+  const theme = $derived(settings.current.appearance.theme);
+  const paper = $derived(settings.current.paper);
 
   function changed() {
     version++;
-    onstorechange();
+    onpenschange();
   }
-
-  function select(id: string) {
-    selectedId = id;
-    save(SELECTED_KEY, id);
-  }
-
   function duplicate(id: string) {
-    const src = store.get(id);
+    const src = pens.get(id);
     if (!src) return;
-    const copy = store.duplicate(id, `${src.name} (custom)`);
+    const copy = pens.duplicate(id, copyName(src.name, pens.list().map((p) => p.name)));
     changed();
-    select(copy.id);
+    selectedId = copy.id;
   }
-
   function remove(id: string) {
-    store.remove(id);
+    pens.remove(id);
+    // A slot using it falls back to its built-in (dropMissingPresets on load; do it now too).
+    settings.update((s) => {
+      for (const k of Object.keys(s.tools.slots) as WritingKind[]) {
+        if (s.tools.slots[k].preset === id) s.tools = assignPreset(s.tools, k, `builtin:${k}`);
+      }
+    });
     changed();
-    select(store.list()[0]!.id);
+    selectedId = slotPreset(kind, settings.current.tools, pens).id;
   }
-
   function update(p: PenPreset) {
-    store.update(p);
+    pens.update(p);
     changed();
+  }
+  function use() {
+    settings.update((s) => {
+      s.tools = assignPreset(s.tools, kind, pen.id);
+    });
   }
 </script>
 
-<div class="lab">
-  <aside class="left">
-    <PresetList {presets} {selectedId} onselect={select} onduplicate={duplicate} ondelete={remove} />
-  </aside>
-  <main>
-    <header>
-      <h1>Pen Lab</h1>
-      <p>{pen.name}</p>
-      <button class="close" onclick={onclose} title="Back to the notebook (P or Esc)">Close</button>
-    </header>
-    <TestStrip {pen} onpressure={(p) => (livePressure = p)} />
-  </main>
-  <aside class="right">
-    <PenControls {pen} {livePressure} onchange={update} onduplicate={() => duplicate(pen.id)} />
-  </aside>
-</div>
+<Sheet label="Pen Lab" width={1240} height={800} {onclose}>
+  <div class="lab">
+    <aside class="left">
+      <PresetList {presets} {selectedId} slotId={slot.preset} onselect={(id) => (selectedId = id)} onduplicate={duplicate} ondelete={remove} />
+    </aside>
+    <main>
+      <header>
+        <div>
+          <h1>Pen Lab</h1>
+          <p>
+            {pen.name} · in {TOOL_LABELS[kind]}'s ink and width
+            {#if inSlot}<span class="tag">In the case</span>{/if}
+          </p>
+        </div>
+        <div class="actions">
+          {#if !inSlot}<Button variant="primary" icon="check" onclick={use}>Use for {TOOL_LABELS[kind]}</Button>{/if}
+          <IconButton icon="close" label="Close the Pen Lab (Esc)" onclick={onclose} />
+        </div>
+      </header>
+      <TestStrip
+        pen={testPen}
+        {theme}
+        paper={paper.paperColor === "auto" ? COLORS[theme].paper : paper.paperColor}
+        rule={paper.lineColor === "auto" ? COLORS[theme].rule : paper.lineColor}
+        onpressure={(v) => (livePressure = v)}
+      />
+    </main>
+    <aside class="right">
+      <PenControls {pen} {livePressure} onchange={update} onduplicate={() => duplicate(pen.id)} />
+    </aside>
+  </div>
+</Sheet>
 
 <style>
   .lab {
     display: grid;
     grid-template-columns: 220px minmax(0, 1fr) 340px;
-    height: 100vh;
-    background: var(--bg);
-    color: var(--ink);
+    height: 100%;
+    min-height: 0;
   }
   aside {
     overflow-y: auto;
-    background: var(--panel);
+    min-height: 0;
   }
   .left {
+    background: var(--paper-shade);
     border-right: 1px solid var(--line);
   }
   .right {
     border-left: 1px solid var(--line);
   }
   main {
-    padding: 1rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: var(--space-6);
     overflow-y: auto;
     min-width: 0;
   }
   header {
     display: flex;
-    align-items: baseline;
-    gap: 0.75rem;
-    margin-bottom: 0.75rem;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-4);
   }
   h1 {
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--muted);
     margin: 0;
-  }
-  .close {
-    margin-left: auto;
+    font: 500 30px/36px var(--font-serif);
   }
   header p {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 500;
-    color: var(--ink);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: var(--space-1) 0 0;
+    font: 400 14px/20px var(--font-ui);
+    color: var(--ui-muted);
+  }
+  .tag {
+    font: 600 11px/14px var(--font-ui);
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    background: var(--oxblood-soft);
+    color: var(--oxblood);
+  }
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
   }
 </style>
