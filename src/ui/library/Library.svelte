@@ -1,23 +1,22 @@
-<script module lang="ts">
-  export type LibraryAction =
-    | { kind: "createCourse"; name: string }
-    | { kind: "renameCourse"; id: string; name: string }
-    | { kind: "moveCourse"; id: string; toIndex: number }
-    | { kind: "deleteCourse"; id: string }
-    | { kind: "createPage"; courseId: string; title: string }
-    | { kind: "renamePage"; id: string; title: string }
-    | { kind: "movePage"; id: string; toIndex: number }
-    | { kind: "movePageTo"; id: string; courseId: string }
-    | { kind: "deletePage"; id: string };
-</script>
-
 <script lang="ts">
-  // Courses on the left, the selected course's pages on the right. Opens over the
-  // notebook like Settings; Esc closes it. Rows reorder by dragging their handle.
-  import { tick, untrack } from "svelte";
+  // The Library: courses as notebooks on the desk, the chosen one's notes beside them.
+  // Opens over the notebook (Esc goes back to the open note). Notes and notebooks reorder
+  // by dragging (pointer events, so the pen works too).
+  import { onMount, tick, untrack } from "svelte";
   import { localDateKey } from "../../doc/date";
-  import type { Course, PageEntry } from "../../notes/library";
-  import Dialog, { type DialogSpec } from "../app/Dialog.svelte";
+  import type { LibraryAction } from "../../notes/actions";
+  import { CLOTHS, type Cloth, type Course, type PageEntry } from "../../notes/library";
+  import WindowControls from "../app/WindowControls.svelte";
+  import { dragFromBar } from "../app/window";
+  import Button from "../kit/Button.svelte";
+  import Dialog, { type DialogSpec } from "../kit/Dialog.svelte";
+  import Icon from "../kit/Icon.svelte";
+  import IconButton from "../kit/IconButton.svelte";
+  import Menu, { type MenuItem } from "../kit/Menu.svelte";
+  import NotebookCover from "../kit/NotebookCover.svelte";
+  import { anchorOf, type Anchor } from "../kit/Popover.svelte";
+  import Wordmark from "../kit/Wordmark.svelte";
+  import { overlays } from "../overlay/stack.svelte";
 
   interface Props {
     courses: Course[];
@@ -34,14 +33,27 @@
   const courseOf = (pageId: string) => courses.find((c) => c.pages.some((p) => p.id === pageId));
   let selectedId = $state(untrack(() => courseOf(openPageId)?.id ?? courses[0]?.id ?? ""));
   const selected: Course | undefined = $derived(courses.find((c) => c.id === selectedId) ?? courseOf(openPageId) ?? courses[0]);
+  const clothOf = (c: Course, i: number): Cloth => c.cloth ?? CLOTHS[i % CLOTHS.length]!;
 
   type Editing = { kind: "newCourse" } | { kind: "newPage" } | { kind: "renameCourse"; id: string } | { kind: "renamePage"; id: string };
   let editing: Editing | null = $state(null);
   let editText = $state("");
   let input: HTMLInputElement | undefined = $state();
-  let menu: { kind: "course" | "page"; id: string; x: number; y: number; moving: boolean } | null = $state(null);
+  let menu: { anchor: Anchor; items: MenuItem[]; label: string } | null = $state(null);
   let confirm: DialogSpec | null = $state.raw(null);
   let drag: { kind: "course" | "page"; id: string; from: number; over: number } | null = $state(null);
+
+  onMount(() => overlays.push(() => (editing ? (editing = null) : onclose())));
+
+  /** Courses before "New notebook": the one that appears after it gets selected. */
+  let known: Set<string> | null = null;
+  $effect(() => {
+    const fresh = known && courses.find((c) => !known!.has(c.id));
+    if (fresh) {
+      known = null;
+      selectedId = fresh.id;
+    }
+  });
 
   async function startEdit(e: Editing, text: string) {
     menu = null;
@@ -57,7 +69,10 @@
     const text = editText.trim();
     editing = null;
     if (!e || !text) return;
-    if (e.kind === "newCourse") onaction({ kind: "createCourse", name: text });
+    if (e.kind === "newCourse") {
+      known = new Set(courses.map((c) => c.id));
+      onaction({ kind: "createCourse", name: text });
+    }
     else if (e.kind === "newPage" && selected) onaction({ kind: "createPage", courseId: selected.id, title: text });
     else if (e.kind === "renameCourse") onaction({ kind: "renameCourse", id: e.id, name: text });
     else if (e.kind === "renamePage") onaction({ kind: "renamePage", id: e.id, title: text });
@@ -70,77 +85,79 @@
     }
   }
 
-  // Esc backs out one level: dialog, menu, name field, then the Library itself.
-  function onKey(e: KeyboardEvent) {
-    if (e.key !== "Escape" || e.defaultPrevented) return;
-    e.preventDefault();
-    if (confirm) confirm = null;
-    else if (menu) menu = null;
-    else if (editing) editing = null;
-    else onclose();
-  }
-
-  function openMenu(kind: "course" | "page", id: string, ev: MouseEvent) {
-    const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
-    menu = { kind, id, x: Math.min(r.left, window.innerWidth - 220), y: Math.min(r.bottom + 4, window.innerHeight - 260), moving: false };
-  }
-
-  function move(kind: "course" | "page", id: string, by: number) {
-    menu = null;
-    const list = kind === "course" ? courses : (selected?.pages ?? []);
-    const i = list.findIndex((x) => x.id === id);
-    const to = i + by;
-    if (i < 0 || to < 0 || to >= list.length) return;
-    onaction(kind === "course" ? { kind: "moveCourse", id, toIndex: to } : { kind: "movePage", id, toIndex: to });
-  }
-
   function askDeleteCourse(c: Course) {
-    menu = null;
     const n = c.pages.length;
     confirm = {
-      title: `Delete "${c.name}"?`,
+      title: `Delete “${c.name}”?`,
       message: n
-        ? `This deletes the course and its ${n} page${n === 1 ? "" : "s"}. They are moved to the trash folder inside your notes folder.`
-        : "This deletes the empty course.",
+        ? `The notebook and its ${n} note${n === 1 ? "" : "s"} go to the trash folder inside your notes folder.`
+        : "This deletes the empty notebook.",
       buttons: [
         { label: "Cancel", onclick: () => (confirm = null) },
-        { label: "Delete", danger: true, onclick: () => ((confirm = null), onaction({ kind: "deleteCourse", id: c.id })) },
+        { label: "Delete notebook", danger: true, onclick: () => ((confirm = null), onaction({ kind: "deleteCourse", id: c.id })) },
       ],
     };
   }
 
   function askDeletePage(p: PageEntry) {
-    menu = null;
     confirm = {
-      title: `Delete "${p.title}"?`,
-      message: "The page and its ink are moved to the trash folder inside your notes folder.",
+      title: `Delete “${p.title}”?`,
+      message: "The note and its ink go to the trash folder inside your notes folder.",
       buttons: [
         { label: "Cancel", onclick: () => (confirm = null) },
-        { label: "Delete", danger: true, onclick: () => ((confirm = null), onaction({ kind: "deletePage", id: p.id })) },
+        { label: "Delete note", danger: true, onclick: () => ((confirm = null), onaction({ kind: "deletePage", id: p.id })) },
       ],
     };
   }
 
-  function moveTo(pageId: string, courseId: string) {
-    menu = null;
-    onaction({ kind: "movePageTo", id: pageId, courseId });
+  function courseMenu(c: Course, el: HTMLElement) {
+    menu = {
+      label: c.name,
+      anchor: anchorOf(el),
+      items: [
+        { label: "Rename notebook", icon: "rename", onselect: () => void startEdit({ kind: "renameCourse", id: c.id }, c.name) },
+        {
+          label: "Cover",
+          icon: "book",
+          submenu: CLOTHS.map((cl) => ({ label: cl[0]!.toUpperCase() + cl.slice(1), icon: c.cloth === cl ? ("check" as const) : undefined, onselect: () => onaction({ kind: "setCloth", id: c.id, cloth: cl }) })),
+        },
+        { label: "Delete notebook…", icon: "trash", danger: true, divider: true, onselect: () => askDeleteCourse(c) },
+      ],
+    };
   }
 
-  // ---------- drag to reorder (pointer events, so the pen works) ----------
+  function pageMenu(p: PageEntry, el: HTMLElement) {
+    const others = courses.filter((c) => c.id !== selected?.id && !c.readonly);
+    menu = {
+      label: p.title,
+      anchor: anchorOf(el),
+      items: [
+        { label: "Rename note", icon: "rename", onselect: () => void startEdit({ kind: "renamePage", id: p.id }, p.title) },
+        { label: "Duplicate note", icon: "copy", onselect: () => onaction({ kind: "duplicatePage", id: p.id }) },
+        {
+          label: "Move to notebook",
+          icon: "move",
+          disabled: others.length === 0,
+          submenu: others.map((c) => ({ label: c.name, icon: "book" as const, onselect: () => onaction({ kind: "movePageTo", id: p.id, courseId: c.id }) })),
+        },
+        { label: "Delete note…", icon: "trash", danger: true, divider: true, onselect: () => askDeletePage(p) },
+      ],
+    };
+  }
+
+  // ---------- drag to reorder ----------
   function dragStart(kind: "course" | "page", id: string, index: number, e: PointerEvent) {
     if (e.button !== 0) return;
     e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     drag = { kind, id, from: index, over: index };
   }
-
   function dragMove(e: PointerEvent) {
     if (!drag) return;
-    const row = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>(`[data-${drag.kind}-index]`);
-    const i = row ? Number(row.dataset[`${drag.kind}Index`]) : NaN;
+    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>(`[data-${drag.kind}-index]`);
+    const i = el ? Number(el.dataset[`${drag.kind}Index`]) : NaN;
     if (Number.isFinite(i)) drag.over = i;
   }
-
   function dragEnd() {
     const d = drag;
     drag = null;
@@ -152,343 +169,333 @@
   function when(ms: number): string {
     if (!ms) return "";
     const d = new Date(ms);
-    if (localDateKey(d) === today) return "today";
+    if (localDateKey(d) === today) return "Today";
+    const y = new Date();
+    y.setDate(y.getDate() - 1);
+    if (localDateKey(d) === localDateKey(y)) return "Yesterday";
     const sameYear = d.getFullYear() === new Date().getFullYear();
-    return d.toLocaleDateString(undefined, sameYear ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
+    return d.toLocaleDateString("en-GB", sameYear ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
   }
-
-  const menuCourse = $derived.by(() => {
-    const m = menu;
-    return m?.kind === "course" ? courses.find((c) => c.id === m.id) : undefined;
-  });
-  const menuPage = $derived.by(() => {
-    const m = menu;
-    return m?.kind === "page" ? selected?.pages.find((p) => p.id === m.id) : undefined;
-  });
+  const lastEdit = (c: Course) => c.pages.reduce((m, p) => Math.max(m, p.edited), 0);
+  const metaOf = (c: Course) => [`${c.pages.length} note${c.pages.length === 1 ? "" : "s"}`, when(lastEdit(c))].filter(Boolean).join(" · ");
 </script>
 
-<svelte:window onkeydown={onKey} />
+<div class="library" role="dialog" aria-modal="true" aria-label="Library">
+  <!-- The bar's empty space drags the window (mouse or pen); keyboard users have the OS shortcuts. -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<header class="bar" onpointerdown={dragFromBar}>
+    <Wordmark />
+    <span class="vl-divider-v" aria-hidden="true"></span>
+    <h1>Library</h1>
+    <span class="grow"></span>
+    {#if editing?.kind !== "newCourse"}
+      <Button icon="book-plus" onclick={() => startEdit({ kind: "newCourse" }, "")}>New notebook</Button>
+    {/if}
+    <IconButton icon="close" label="Back to your note (Esc)" onclick={onclose} />
+    <WindowControls />
+  </header>
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="backdrop" onclick={(e) => e.target === e.currentTarget && onclose()}>
-  <div class="library" role="dialog" aria-modal="true" aria-label="Library">
-    <header>
-      <h1>Library</h1>
-      <button type="button" class="close" aria-label="Close" title="Close (Esc)" onclick={onclose}>✕</button>
-    </header>
-
-    {#if error}<div class="error">{error}</div>{/if}
-    {#each notices as n, i (i)}<div class="notice">{n}</div>{/each}
-
-    <div class="columns">
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <section class="courses" onpointermove={dragMove} onpointerup={dragEnd} onpointercancel={() => (drag = null)}>
-        <div class="col-head">Courses</div>
-        <ul>
-          {#each courses as c, i (c.id)}
-            <li data-course-index={i} class:on={c.id === selected?.id} class:over={drag?.kind === "course" && drag.over === i && drag.from !== i}>
-              <span class="handle" title="Drag to reorder" onpointerdown={(e) => dragStart("course", c.id, i, e)}>⋮⋮</span>
-              {#if editing?.kind === "renameCourse" && editing.id === c.id}
-                <input type="text" bind:this={input} bind:value={editText} onkeydown={onInputKey} onblur={commitEdit} />
-              {:else}
-                <button type="button" class="name" onclick={() => (selectedId = c.id)}>
-                  {c.name}
-                  {#if c.readonly}<span class="tag">read-only</span>{/if}
-                </button>
-                <button type="button" class="more" aria-label="Course menu" onclick={(e) => openMenu("course", c.id, e)}>⋯</button>
-              {/if}
-            </li>
-          {/each}
-        </ul>
-        {#if editing?.kind === "newCourse"}
-          <input type="text" class="new" placeholder="Course name" bind:this={input} bind:value={editText} onkeydown={onInputKey} onblur={commitEdit} />
-        {:else}
-          <button type="button" class="add" onclick={() => startEdit({ kind: "newCourse" }, "")}>+ Course</button>
-        {/if}
-      </section>
-
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <section class="pages" onpointermove={dragMove} onpointerup={dragEnd} onpointercancel={() => (drag = null)}>
-        {#if selected}
-          <div class="col-head">
-            <span class="course-name">{selected.name}</span>
-            {#if !selected.readonly}
-              <button type="button" class="add" onclick={() => startEdit({ kind: "newPage" }, today)}>+ Page</button>
+  <div class="body">
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <section class="shelf" aria-label="Notebooks" onpointermove={dragMove} onpointerup={dragEnd} onpointercancel={() => (drag = null)}>
+      {#each notices as n, i (i)}<p class="notice"><Icon name="info" size={16} />{n}</p>{/each}
+      <div class="covers">
+        {#each courses as c, i (c.id)}
+          <div class="slot" data-course-index={i} class:over={drag?.kind === "course" && drag.over === i && drag.from !== i}>
+            {#if editing?.kind === "renameCourse" && editing.id === c.id}
+              <input class="name-edit" bind:this={input} bind:value={editText} onkeydown={onInputKey} onblur={commitEdit} aria-label="Notebook name" />
+            {:else}
+              <NotebookCover title={c.name} cloth={clothOf(c, i)} meta={metaOf(c)} selected={c.id === selected?.id} onopen={() => (selectedId = c.id)} />
+              <div class="cover-actions">
+                <span class="handle" title="Drag to reorder" role="presentation" onpointerdown={(e) => dragStart("course", c.id, i, e)}><Icon name="grip" size={16} /></span>
+                {#if !c.readonly}<IconButton icon="more" label="Notebook menu" tone="bare" size={28} onclick={(e) => courseMenu(c, e.currentTarget)} />{/if}
+              </div>
             {/if}
           </div>
-          {#if editing?.kind === "newPage"}
-            <input type="text" class="new" placeholder="Page title" bind:this={input} bind:value={editText} onkeydown={onInputKey} onblur={commitEdit} />
-          {/if}
-          <ul>
-            {#each selected.pages as p, i (p.id)}
-              <li data-page-index={i} class:open={p.id === openPageId} class:over={drag?.kind === "page" && drag.over === i && drag.from !== i}>
-                {#if !selected.readonly}
-                  <span class="handle" title="Drag to reorder" onpointerdown={(e) => dragStart("page", p.id, i, e)}>⋮⋮</span>
-                {/if}
-                {#if editing?.kind === "renamePage" && editing.id === p.id}
-                  <input type="text" bind:this={input} bind:value={editText} onkeydown={onInputKey} onblur={commitEdit} />
-                {:else}
-                  <button type="button" class="name" onclick={() => onopen(p.id)}>
-                    {p.title}
-                    <span class="when">{when(p.edited)}</span>
-                  </button>
-                  {#if !selected.readonly}
-                    <button type="button" class="more" aria-label="Page menu" onclick={(e) => openMenu("page", p.id, e)}>⋯</button>
-                  {/if}
-                {/if}
-              </li>
-            {:else}
-              <li class="empty">No pages yet.</li>
-            {/each}
-          </ul>
-        {:else}
-          <p class="empty">No courses yet. Add one on the left.</p>
+        {/each}
+        {#if editing?.kind === "newCourse"}
+          <div class="slot new">
+            <div class="blank-cover"><Icon name="book-plus" size={28} /></div>
+            <input class="name-edit" placeholder="Notebook name" bind:this={input} bind:value={editText} onkeydown={onInputKey} onblur={commitEdit} aria-label="New notebook name" />
+          </div>
         {/if}
-      </section>
-    </div>
-  </div>
-
-  {#if menu}
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="menu-catch" onclick={() => (menu = null)}></div>
-    <div class="menu" role="menu" style:left="{menu.x}px" style:top="{menu.y}px">
-      {#if menuCourse}
-        <button type="button" role="menuitem" onclick={() => startEdit({ kind: "renameCourse", id: menuCourse.id }, menuCourse.name)}>Rename</button>
-        <button type="button" role="menuitem" onclick={() => move("course", menuCourse.id, -1)}>Move up</button>
-        <button type="button" role="menuitem" onclick={() => move("course", menuCourse.id, 1)}>Move down</button>
-        <button type="button" role="menuitem" class="danger" onclick={() => askDeleteCourse(menuCourse)}>Delete…</button>
-      {:else if menuPage}
-        {#if menu.moving}
-          <div class="menu-head">Move to</div>
-          {#each courses.filter((c) => c.id !== selected?.id && !c.readonly) as c (c.id)}
-            <button type="button" role="menuitem" onclick={() => moveTo(menuPage.id, c.id)}>{c.name}</button>
-          {:else}
-            <div class="menu-head">No other course</div>
-          {/each}
-        {:else}
-          <button type="button" role="menuitem" onclick={() => startEdit({ kind: "renamePage", id: menuPage.id }, menuPage.title)}>Rename</button>
-          <button type="button" role="menuitem" onclick={() => menu && (menu.moving = true)}>Move to course…</button>
-          <button type="button" role="menuitem" onclick={() => move("page", menuPage.id, -1)}>Move up</button>
-          <button type="button" role="menuitem" onclick={() => move("page", menuPage.id, 1)}>Move down</button>
-          <button type="button" role="menuitem" class="danger" onclick={() => askDeletePage(menuPage)}>Delete…</button>
-        {/if}
+      </div>
+      {#if courses.length === 0 && editing?.kind !== "newCourse"}
+        <p class="empty">No notebooks yet. Start one for each course or subject.</p>
       {/if}
-    </div>
-  {/if}
+    </section>
+
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <section class="notes" aria-label="Notes" onpointermove={dragMove} onpointerup={dragEnd} onpointercancel={() => (drag = null)}>
+      {#if error}<p class="error" role="alert"><Icon name="alert" size={16} />{error}</p>{/if}
+      {#if selected}
+        <div class="head">
+          <div>
+            <p class="eyebrow">NOTEBOOK</p>
+            <h2>{selected.name}</h2>
+            <p class="meta">{metaOf(selected)}{selected.readonly ? " · read-only (made by a newer Vellum)" : ""}</p>
+          </div>
+          {#if !selected.readonly && editing?.kind !== "newPage"}
+            <Button variant="primary" icon="page-plus" onclick={() => startEdit({ kind: "newPage" }, "")}>New note</Button>
+          {/if}
+        </div>
+        {#if editing?.kind === "newPage"}
+          <input class="name-edit row-edit" placeholder="Note title, e.g. Lecture 14 · Aldol condensation" bind:this={input} bind:value={editText} onkeydown={onInputKey} onblur={commitEdit} aria-label="New note title" />
+        {/if}
+        <ol>
+          {#each selected.pages as p, i (p.id)}
+            <li data-page-index={i} class:open={p.id === openPageId} class:over={drag?.kind === "page" && drag.over === i && drag.from !== i}>
+              {#if !selected.readonly}
+                <span class="handle" title="Drag to reorder" role="presentation" onpointerdown={(e) => dragStart("page", p.id, i, e)}><Icon name="grip" size={16} /></span>
+              {/if}
+              {#if editing?.kind === "renamePage" && editing.id === p.id}
+                <input class="name-edit row-edit" bind:this={input} bind:value={editText} onkeydown={onInputKey} onblur={commitEdit} aria-label="Note title" />
+              {:else}
+                <button type="button" class="note" onclick={() => onopen(p.id)}>
+                  <span class="title">{p.title}</span>
+                  <span class="when">{p.id === openPageId ? "Open now" : when(p.edited)}</span>
+                </button>
+                {#if !selected.readonly}
+                  <IconButton icon="more" label="Note menu" tone="bare" size={32} onclick={(e) => pageMenu(p, e.currentTarget)} />
+                {/if}
+              {/if}
+            </li>
+          {:else}
+            <li class="empty">No notes yet.</li>
+          {/each}
+        </ol>
+      {:else}
+        <p class="empty">Make a notebook to start writing.</p>
+      {/if}
+    </section>
+  </div>
 </div>
 
+{#if menu}
+  <Menu items={menu.items} anchor={menu.anchor} label={menu.label} onclose={() => (menu = null)} />
+{/if}
 {#if confirm}
   <Dialog {...confirm} />
 {/if}
 
 <style>
-  .backdrop {
+  .library {
     position: fixed;
     inset: 0;
-    z-index: 20;
-    display: grid;
-    place-items: center;
-    background: rgba(0, 0, 0, 0.4);
-  }
-  .library {
-    width: min(900px, calc(100vw - 32px));
-    height: min(640px, calc(100vh - 32px));
+    z-index: 30;
     display: flex;
     flex-direction: column;
-    border-radius: 14px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
-    overflow: hidden;
+    background: var(--desk);
+    animation: fade 0.16s ease-out;
   }
-  header {
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  .bar {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding: 0.8rem 1rem;
-    border-bottom: 1px solid var(--line);
+    gap: var(--space-4);
+    height: 58px;
+    padding: 0 var(--space-3) 0 32px;
   }
   h1 {
     margin: 0;
-    font-size: 1.05rem;
+    font: 500 16px/22px var(--font-ui);
   }
-  .close {
-    border: none;
-    background: none;
-    font-size: 1rem;
+  .grow {
+    flex: 1;
   }
-  .error,
-  .notice {
-    margin: 0.5rem 1rem 0;
-    padding: 0.45rem 0.7rem;
-    border-radius: 8px;
-    font-size: 0.82rem;
-  }
-  .error {
-    background: #d93a30;
-    color: #fff;
-    font-weight: 600;
-  }
-  .notice {
-    background: var(--hover);
-    color: var(--ink);
-  }
-  .columns {
+  .body {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: minmax(180px, 30%) 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 460px);
+    gap: var(--space-5);
+    padding: var(--space-3) var(--space-5) var(--space-5);
   }
-  section {
-    min-height: 0;
+  .shelf {
     overflow-y: auto;
-    padding: 0.6rem 0.6rem 1rem;
+    padding: var(--space-5) var(--space-4);
   }
-  .courses {
-    border-right: 1px solid var(--line);
-  }
-  .col-head {
+  .covers {
     display: flex;
-    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-7);
+  }
+  .slot {
+    position: relative;
+    display: grid;
+    gap: var(--space-2);
+    border-radius: var(--radius-md);
+  }
+  .slot.over {
+    outline: 2px dashed var(--oxblood);
+    outline-offset: 8px;
+  }
+  .cover-actions {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: flex;
+    gap: 2px;
+    opacity: 0;
+    transition: opacity 0.16s ease;
+  }
+  .slot:hover .cover-actions,
+  .slot:focus-within .cover-actions {
+    opacity: 1;
+  }
+  .cover-actions :global(.vl-iconbtn) {
+    background: var(--paper);
+  }
+  .handle {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    color: var(--ui-muted);
+    cursor: grab;
+    touch-action: none;
+  }
+  .cover-actions .handle {
+    background: var(--paper);
+  }
+  .blank-cover {
+    width: 168px;
+    height: 218px;
+    display: grid;
+    place-items: center;
+    border: 2px dashed var(--line-strong);
+    border-radius: 4px var(--radius-md) var(--radius-md) 4px;
+    color: var(--ui-muted);
+  }
+  .name-edit {
+    width: 168px;
+    height: 34px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--paper);
+    color: var(--ui-ink);
+    font: 400 14px/20px var(--font-ui);
+    outline: none;
+  }
+  .name-edit:focus {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  .row-edit {
+    width: 100%;
+    margin-bottom: var(--space-2);
+  }
+  .notes {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: var(--space-6);
+    background: var(--paper);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-page);
+    overflow-y: auto;
+  }
+  .head {
+    display: flex;
+    align-items: flex-start;
     justify-content: space-between;
-    gap: 0.5rem;
-    min-height: 2rem;
-    padding: 0 0.4rem 0.4rem;
-    font-size: 0.72rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--muted);
+    gap: var(--space-4);
+    margin-bottom: var(--space-4);
   }
-  .course-name {
-    font-size: 0.95rem;
-    text-transform: none;
-    letter-spacing: 0;
-    color: var(--ink);
-    font-weight: 600;
-    overflow-wrap: anywhere;
+  .eyebrow {
+    margin: 0;
+    font: 600 12px/16px var(--font-ui);
+    letter-spacing: 0.14em;
+    color: var(--oxblood);
   }
-  ul {
+  h2 {
+    margin: var(--space-1) 0 0;
+    font: 400 36px/42px var(--font-serif);
+    letter-spacing: -0.015em;
+  }
+  .meta {
+    margin: var(--space-1) 0 0;
+    font: 400 13px/18px var(--font-ui);
+    color: var(--ui-muted);
+  }
+  ol {
     list-style: none;
     margin: 0;
     padding: 0;
+    border-top: 1px solid var(--line);
   }
   li {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
-    border-radius: 8px;
-    border-top: 2px solid transparent;
-  }
-  li.on,
-  li.open {
-    background: var(--selected);
+    gap: var(--space-1);
+    min-height: 52px;
+    border-bottom: 1px solid var(--line);
   }
   li.over {
-    border-top-color: var(--accent);
+    box-shadow: inset 0 2px 0 var(--oxblood);
   }
-  li:hover:not(.empty) {
-    background: var(--hover);
+  li.open .title {
+    font-weight: 600;
   }
-  li.on:hover,
-  li.open:hover {
-    background: var(--selected);
+  li.open {
+    background: color-mix(in srgb, var(--oxblood-soft) 60%, transparent);
   }
-  .handle {
-    flex: none;
-    width: 1.4rem;
-    text-align: center;
-    color: var(--muted);
-    cursor: grab;
-    touch-action: none;
-    user-select: none;
-    font-size: 0.8rem;
-    letter-spacing: -0.15em;
-  }
-  .name {
+  .note {
+    appearance: none;
     flex: 1;
     min-width: 0;
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 0.6rem;
-    border: none;
+    gap: var(--space-4);
+    padding: var(--space-3) var(--space-2);
+    border: 0;
+    border-radius: var(--radius-sm);
     background: none;
+    color: var(--ui-ink);
     text-align: left;
-    font-size: 0.9rem;
-    padding: 0.55rem 0.4rem;
-    overflow-wrap: anywhere;
   }
-  .when,
-  .tag {
+  .note:hover {
+    background: var(--paper-shade);
+  }
+  .title {
+    font: 400 16px/22px var(--font-ui);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .when {
     flex: none;
-    font-size: 0.75rem;
-    color: var(--muted);
-  }
-  .more {
-    flex: none;
-    border: none;
-    background: none;
-    font-size: 1rem;
-    padding: 0.3rem 0.5rem;
-    color: var(--muted);
-  }
-  .add {
-    font-size: 0.8rem;
-    text-transform: none;
-    letter-spacing: 0;
-  }
-  .courses > .add {
-    margin: 0.5rem 0.4rem;
-  }
-  input {
-    flex: 1;
-    font-size: 0.9rem !important;
-    padding: 0.45rem 0.5rem !important;
-  }
-  input.new {
-    display: block;
-    width: calc(100% - 0.8rem);
-    margin: 0.4rem;
-    box-sizing: border-box;
+    font: 400 13px/18px var(--font-ui);
+    color: var(--ui-muted);
   }
   .empty {
-    color: var(--muted);
-    font-size: 0.85rem;
-    padding: 0.6rem 0.4rem;
+    padding: var(--space-4) var(--space-2);
+    color: var(--ui-muted);
+    font: 400 14px/20px var(--font-ui);
   }
-  .menu-catch {
-    position: fixed;
-    inset: 0;
-    z-index: 21;
-  }
-  .menu {
-    position: fixed;
-    z-index: 22;
-    min-width: 200px;
+  .notice,
+  .error {
     display: flex;
-    flex-direction: column;
-    padding: 0.3rem;
-    border-radius: 10px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-3);
+    padding: var(--space-3);
+    border-radius: var(--radius-sm);
+    font: 400 13px/18px var(--font-ui);
   }
-  .menu button {
-    border: none;
-    background: none;
-    text-align: left;
-    font-size: 0.85rem;
-    padding: 0.5rem 0.7rem;
+  .notice {
+    background: var(--paper-shade);
+    color: var(--ui-muted);
   }
-  .menu button:hover {
-    background: var(--hover);
-  }
-  .menu .danger {
-    color: #d93a30;
-  }
-  .menu-head {
-    font-size: 0.72rem;
-    color: var(--muted);
-    padding: 0.4rem 0.7rem;
+  .error {
+    background: var(--oxblood-soft);
+    color: var(--oxblood);
   }
 </style>
