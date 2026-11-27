@@ -22,6 +22,7 @@
     onwidth(mm: number): void;
     oncustomink(el: HTMLElement): void;
     onlab(kind: WritingKind): void;
+    onoptions(kind: "eraser" | "lasso", el: HTMLElement): void;
     onfold(folded: boolean): void;
     /** Drag by the grip: the pointer's movement in screen pixels since the press. */
     ondrag(dx: number, dy: number, done: boolean): void;
@@ -38,9 +39,10 @@
   const fmt = (mm: number) => (mm >= 10 || Number.isInteger(mm) ? String(mm) : mm.toFixed(1));
   let inks: Anchor | null = $state(null);
 
-  function press(k: ToolKind) {
-    if (k === shown && isWriting(k)) p.onlab(k);
-    else p.onpick(k);
+  function press(k: ToolKind, el: HTMLElement) {
+    if (k !== shown) p.onpick(k);
+    else if (isWriting(k)) p.onlab(k);
+    else p.onoptions(k, el);
   }
   const step = (dir: 1 | -1) => {
     if (!target || !range) return;
@@ -92,8 +94,8 @@
           class="tool"
           aria-pressed={shown === k}
           aria-label="{TOOL_LABELS[k]} ({i + 1})"
-          title={shown === k && isWriting(k) ? `${TOOL_LABELS[k]} — press again to tune it` : `${TOOL_LABELS[k]} (${i + 1})`}
-          onclick={() => press(k)}
+          title={shown === k ? `${TOOL_LABELS[k]} — press again for ${isWriting(k) ? "the Pen Lab" : "its options"}` : `${TOOL_LABELS[k]} (${i + 1})`}
+          onclick={(e) => press(k, e.currentTarget)}
         >
           <span class="peek"><ToolGlyph kind={k} length={70} /></span>
         </button>

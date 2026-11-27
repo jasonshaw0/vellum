@@ -33,6 +33,7 @@
   import PageNavigator from "./PageNavigator.svelte";
   import SheetView, { type SheetPaint } from "./SheetView.svelte";
   import ToolDock from "./ToolDock.svelte";
+  import ToolOptions from "./ToolOptions.svelte";
   import ToolRail, { RAIL_HEIGHT } from "./ToolRail.svelte";
   import TopBar from "./TopBar.svelte";
   import WritingStrip from "./WritingStrip.svelte";
@@ -140,6 +141,8 @@
 
   // ---------- tools ----------
   let picker: { anchor: Anchor; kind: ToolKind } | null = $state(null);
+  /** The eraser's or lasso's options, open beside it. */
+  let toolOpts: { kind: "eraser" | "lasso"; anchor: Anchor; placement: "right" | "above" } | null = $state(null);
   function setInk(ink: InkRef) {
     const t = ctl.applyKind ?? ctl.tool;
     if (!isWriting(t)) return;
@@ -413,6 +416,7 @@
             onwidth={setWidth}
             oncustomink={(el) => (picker = { anchor: anchorOf(el), kind: ctl.applyKind ?? ctl.tool })}
             onlab={() => ctl.run("penLab")}
+            onoptions={(kind, el) => (toolOpts = { kind, anchor: anchorOf(el), placement: "right" })}
           />
         </div>
       </div>
@@ -458,6 +462,7 @@
           onwidth={setWidth}
           oncustomink={(el) => (picker = { anchor: anchorOf(el), kind: ctl.applyKind ?? ctl.tool })}
           onlab={() => ctl.run("penLab")}
+          onoptions={(kind, el) => (toolOpts = { kind, anchor: anchorOf(el), placement: "above" })}
           onfold={(f) => {
             ctl.dockOpen = !f;
             saveDock();
@@ -486,6 +491,28 @@
     </button>
   {/if}
 </div>
+
+{#if toolOpts?.kind === "eraser"}
+  <ToolOptions
+    kind="eraser"
+    anchor={toolOpts.anchor}
+    placement={toolOpts.placement}
+    mode={s.tools.eraserMode}
+    onmode={(m) => ctl.setEraserMode(m)}
+    canClear={!ctl.readonly && ctl.doc.strokes.length > 0}
+    onclear={() => ctl.clearSheet()}
+    onclose={() => (toolOpts = null)}
+  />
+{:else if toolOpts?.kind === "lasso"}
+  <ToolOptions
+    kind="lasso"
+    anchor={toolOpts.anchor}
+    placement={toolOpts.placement}
+    mode={s.tools.lassoMode}
+    onmode={(m) => ctl.setLassoMode(m)}
+    onclose={() => (toolOpts = null)}
+  />
+{/if}
 
 {#if picker && isWriting(picker.kind)}
   <InkPicker

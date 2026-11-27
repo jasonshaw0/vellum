@@ -28,6 +28,13 @@ export type ActionId =
   | "moveDown"
   | "deleteSelection"
   | "applyPen"
+  | "sizeUp"
+  | "sizeDown"
+  | "size1"
+  | "size2"
+  | "size3"
+  | "size4"
+  | "size5"
   | "pan";
 
 export interface ActionInfo {
@@ -56,6 +63,13 @@ export const ACTIONS: ActionInfo[] = [
   { id: "slot7", label: "Lasso", group: "Tools" },
   { id: "eraser", label: "Eraser on/off", group: "Tools" },
   { id: "lasso", label: "Lasso on/off", group: "Tools" },
+  { id: "sizeUp", label: "Thicker", group: "Tools" },
+  { id: "sizeDown", label: "Thinner", group: "Tools" },
+  { id: "size1", label: "Width preset 1", group: "Tools" },
+  { id: "size2", label: "Width preset 2", group: "Tools" },
+  { id: "size3", label: "Width preset 3", group: "Tools" },
+  { id: "size4", label: "Width preset 4", group: "Tools" },
+  { id: "size5", label: "Width preset 5", group: "Tools" },
   { id: "applyPen", label: "Apply pen to selection", group: "Tools" },
   { id: "deleteSelection", label: "Delete selection", group: "Tools" },
   { id: "showTools", label: "Fold or unfold the toolbar (Focus)", group: "Tools" },

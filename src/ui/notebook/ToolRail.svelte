@@ -6,7 +6,7 @@
 <script lang="ts">
   // The leather tool case on the left: the seven tools lying in a pocket with their tips
   // towards the page. The tool in hand slides out over a lit band; pressing it again opens
-  // the Pen Lab. Below: the width stepper (showing the width in millimetres) and the inks.
+  // the Pen Lab (a pen) or its options (eraser, lasso). Below: the width stepper (showing the width in millimetres) and the inks.
   import { CASE_INKS, inkCss, inkLabel, type InkRef } from "../../ink/inks";
   import { WIDTH_MM } from "../../settings/defaults";
   import type { ToolKind, ToolSettings, WritingKind } from "../../settings/types";
@@ -25,8 +25,10 @@
     oncustomink(el: HTMLElement): void;
     /** The tool in hand was pressed again: tune it. */
     onlab(kind: WritingKind): void;
+    /** The eraser or lasso in hand was pressed again: its options, beside it. */
+    onoptions(kind: "eraser" | "lasso", el: HTMLElement): void;
   }
-  let { tools, active, applyKind, onpick, onink, onwidth, oncustomink, onlab }: Props = $props();
+  let { tools, active, applyKind, onpick, onink, onwidth, oncustomink, onlab, onoptions }: Props = $props();
 
   const ROW = 46;
   const shown = $derived(applyKind ?? active);
@@ -44,9 +46,10 @@
     const base = `${TOOL_LABELS[k]}, key ${i + 1}`;
     return isWriting(k) ? `${base} · ${fmt(tools.slots[k].mm)} mm · ${inkLabel(tools.slots[k].ink)}` : base;
   };
-  function press(k: ToolKind) {
-    if (k === shown && isWriting(k)) onlab(k);
-    else onpick(k);
+  function press(k: ToolKind, el: HTMLElement) {
+    if (k !== shown) onpick(k);
+    else if (isWriting(k)) onlab(k);
+    else onoptions(k, el);
   }
   const step = (dir: 1 | -1) => {
     if (!target || !range) return;
@@ -68,8 +71,8 @@
           class:out={shown === k}
           aria-pressed={shown === k}
           aria-label={label(k, i)}
-          title={shown === k && isWriting(k) ? `${label(k, i)} — press again to tune it` : label(k, i)}
-          onclick={() => press(k)}
+          title={shown === k ? `${label(k, i)} — press again for ${isWriting(k) ? "the Pen Lab" : "its options"}` : label(k, i)}
+          onclick={(e) => press(k, e.currentTarget)}
         >
           <ToolGlyph kind={k} orientation="right" length={168} />
         </button>

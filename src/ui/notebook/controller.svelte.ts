@@ -1,8 +1,10 @@
 // Everything the writing screen does, without the DOM: the strip and Focus, the zoom box and sheets,
 // tools, pen gestures, keys and the wheel. The screen component wires pointer events and
 // canvases to it; tests drive it directly.
+import { eraseStroke } from "../../doc/erase";
 import { eraserHits, lassoSelect, selectionBounds } from "../../doc/hit";
 import type { PageDoc } from "../../doc/pageDoc";
+import type { Stroke } from "../../doc/types";
 import { lastLine, sheetBounds, sheetOf, type SheetBounds } from "../../doc/sheets";
 import { mmToUnits, PAGE_WIDTH } from "../../engine/constants";
 import type { BBox, RawSample, Vec } from "../../engine/types";
@@ -11,7 +13,7 @@ import type { PresetStore } from "../../pens/store";
 import type { PenPreset } from "../../pens/types";
 import { prepareStroke, StrokeCache, type PreparedStroke } from "../../render/prepared";
 import type { Settings, ToolKind, ToolSettings, WritingKind } from "../../settings/types";
-import { effectivePen, isWriting, slotKind } from "../../tools/slots";
+import { effectivePen, isWriting, setSlotWidth, slotKind, stepSlotWidth } from "../../tools/slots";
 import { gestureRouter, gestureView, type GestureRouter } from "../../view/gesture";
 import { autoScale, deskLayout, inRect, type DeskLayout } from "../../view/layout";
 import { pageToScreen, screenToPage, type Rect, type ViewTransform } from "../../view/mapper";
@@ -96,6 +98,12 @@ export class NotebookController {
   selection: string[] = $state.raw([]);
   lassoPath: Vec[] = $state.raw([]);
   erasing: Set<string> = $state.raw(new Set());
+  /** Pixel eraser at work: the strokes as they look with the cuts made so far (committed on lift). */
+  eraseView: readonly Stroke[] | null = $state.raw(null);
+  /** Per original stroke id, the pieces it is cut into so far; and each piece's original. */
+  #cuts = new Map<string, Stroke[]>();
+  #pieceOf = new Map<string, string>();
+  #lassoStart: Vec | null = null;
   drag: { start: Vec; dx: number; dy: number } | null = $state.raw(null);
   panHeld = $state(false);
   pan: { screen: Vec; scale: number; box: ZoomBox; cam: PageCam } | null = $state.raw(null);
@@ -225,8 +233,9 @@ export class NotebookController {
 
   prepared: PreparedStroke[] = $derived.by(() => {
     void this.docVersion;
-    const list = this.doc.strokes.map((s) => this.#cache.get(s));
-    this.#cache.prune(new Set(this.doc.strokes.map((s) => s.id)));
+    const strokes = this.eraseView ?? this.doc.strokes;
+    const list = strokes.map((s) => this.#cache.get(s));
+    this.#cache.prune(new Set(strokes.map((s) => s.id)));
     return list;
   });
 
@@ -456,6 +465,48 @@ export class NotebookController {
     this.setTool(t);
   }
 
+  /** The tool whose width the stepper and size keys change: none for the lasso. */
+  get widthKind(): WritingKind | "eraser" | null {
+    const t = this.applyKind ?? this.tool;
+    return t === "lasso" ? null : t;
+  }
+
+  /** One width step thicker (+1) or thinner (-1) for the tool in hand. */
+  stepWidth(dir: 1 | -1): boolean {
+    const k = this.widthKind;
+    if (!k) return false;
+    this.#updateTools((t) => stepSlotWidth(t, k, dir));
+    return true;
+  }
+
+  /** The tool in hand takes its width preset `n` (1…5). */
+  sizePreset(n: number): boolean {
+    const k = this.widthKind;
+    const mm = k ? this.settings.tools.sizes[k][n - 1] : undefined;
+    if (!k || mm === undefined) return false;
+    this.#updateTools((t) => setSlotWidth(t, k, mm));
+    return true;
+  }
+
+  setEraserMode(m: ToolSettings["eraserMode"]): void {
+    this.#updateTools((t) => ({ ...t, eraserMode: m }));
+  }
+  setLassoMode(m: ToolSettings["lassoMode"]): void {
+    this.#updateTools((t) => ({ ...t, lassoMode: m }));
+  }
+
+  /** Removes all the ink on the current sheet (undoable). How many strokes went. */
+  clearSheet(): number {
+    if (this.readonly) return 0;
+    this.router.abort();
+    const ids = this.doc.strokes.filter((s) => s.raw.length > 0 && sheetOf(this.doc.size, s.raw[0]!.y) === this.sheet).map((s) => s.id);
+    if (!ids.length) return 0;
+    this.doc.remove(ids);
+    this.selection = [];
+    this.#changed();
+    return ids.length;
+  }
+
   /** Redraws the selected strokes with a pen (undoable). */
   applyPen(): boolean {
     if (this.readonly || !this.liveSelection.length) return false;
@@ -503,14 +554,39 @@ export class NotebookController {
       this.live = this.#prepare(this.#current, false);
     } else if (t === "eraser") {
       this.#eraserPath = [s];
-      this.erasing = new Set(eraserHits(this.prepared, this.#eraserPath, this.eraserRadius));
+      if (this.settings.tools.eraserMode === "pixel") {
+        this.eraseView = this.doc.strokes;
+        this.#cutAlong([s]);
+      } else this.erasing = new Set(eraserHits(this.prepared, this.#eraserPath, this.eraserRadius));
     } else if (this.liveSelection.length && this.#insideSelection(s)) {
       this.drag = { start: s, dx: 0, dy: 0 };
     } else {
       this.selection = [];
       this.applyKind = null;
       this.lassoPath = [s];
+      this.#lassoStart = s;
     }
+  }
+
+  /** Pixel eraser: cuts the strokes the new part of the eraser path crosses. */
+  #cutAlong(segment: Vec[]): void {
+    const view = this.eraseView;
+    if (!view) return;
+    const hit = new Set(eraserHits(this.prepared, segment, this.eraserRadius + 2));
+    if (!hit.size) return;
+    let changed = false;
+    const next = view.flatMap((s) => {
+      if (!hit.has(s.id)) return [s];
+      const pieces = eraseStroke(s, segment, this.eraserRadius, () => crypto.randomUUID());
+      if (!pieces) return [s];
+      changed = true;
+      const orig = this.#pieceOf.get(s.id) ?? s.id;
+      const had = this.#cuts.get(orig);
+      this.#cuts.set(orig, had ? had.flatMap((p) => (p.id === s.id ? pieces : [p])) : pieces);
+      for (const p of pieces) this.#pieceOf.set(p.id, orig);
+      return pieces;
+    });
+    if (changed) this.eraseView = next;
   }
 
   #move(t: Gesture, samples: RawSample[], predicted: RawSample[]): void {
@@ -537,12 +613,16 @@ export class NotebookController {
       // Only the new part of the path needs testing.
       const segment = [this.#eraserPath[this.#eraserPath.length - 1]!, ...samples];
       this.#eraserPath.push(...samples);
+      if (this.eraseView) return this.#cutAlong(segment);
       const hits = eraserHits(this.prepared, segment, this.eraserRadius).filter((id) => !this.erasing.has(id));
       if (hits.length) this.erasing = new Set([...this.erasing, ...hits]);
     } else if (this.drag) {
       this.drag = { ...this.drag, dx: last.x - this.drag.start.x, dy: last.y - this.drag.start.y };
     } else if (this.lassoPath.length) {
-      this.lassoPath = [...this.lassoPath, ...samples];
+      const a = this.#lassoStart;
+      if (this.settings.tools.lassoMode === "rect" && a) {
+        this.lassoPath = [a, { x: last.x, y: a.y }, last, { x: a.x, y: last.y }];
+      } else this.lassoPath = [...this.lassoPath, ...samples];
     }
   }
 
@@ -560,6 +640,15 @@ export class NotebookController {
     }
     if (isWriting(t)) return this.#commit();
     if (t === "eraser") {
+      if (this.eraseView) {
+        if (this.#cuts.size) {
+          this.doc.replace([...this.#cuts].map(([id, after]) => ({ id, after })));
+          this.#changed();
+        }
+        this.eraseView = null;
+        this.#cuts.clear();
+        this.#pieceOf.clear();
+      }
       if (this.erasing.size) {
         this.doc.remove([...this.erasing]);
         this.#changed();
@@ -573,6 +662,7 @@ export class NotebookController {
     } else if (this.lassoPath.length) {
       this.selection = lassoSelect(this.prepared, this.lassoPath);
       this.lassoPath = [];
+      this.#lassoStart = null;
     }
   }
 
@@ -658,6 +748,15 @@ export class NotebookController {
         return true;
       case "applyPen":
         return this.applyPen();
+      case "sizeUp":
+      case "sizeDown":
+        return this.stepWidth(a === "sizeUp" ? 1 : -1);
+      case "size1":
+      case "size2":
+      case "size3":
+      case "size4":
+      case "size5":
+        return this.sizePreset(Number(a.slice(4)));
       case "deleteSelection":
         if (this.readonly || !this.liveSelection.length) return false;
         this.doc.remove(this.liveSelection);

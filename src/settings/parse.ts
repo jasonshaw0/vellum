@@ -6,7 +6,7 @@ import { clamp } from "../engine/vec";
 import { parseInk } from "../ink/inks";
 import { ACTION_IDS, MAX_BINDINGS } from "../keys/actions";
 import { parseBinding, sameBinding, type Binding, type KeyBindings } from "../keys/binding";
-import { DEFAULT_SETTINGS, LIMITS, MAX_CUSTOM_INKS, WIDTH_MM, WRITING_KINDS } from "./defaults";
+import { DEFAULT_SETTINGS, LIMITS, MAX_CUSTOM_INKS, SIZE_PRESETS, WIDTH_MM, WRITING_KINDS } from "./defaults";
 import type { PaperPattern, Settings, SlotSettings, ToolKind, WritingKind } from "./types";
 
 type Obj = Record<string, unknown>;
@@ -56,6 +56,20 @@ function parseSlot(kind: WritingKind, v: unknown): SlotSettings {
   };
 }
 
+/** Five widths per tool, each kept to the tool's range; anything missing takes the default. */
+function parseSizes(v: unknown): Record<WritingKind | "eraser", number[]> {
+  const o = obj(v);
+  const kinds = [...WRITING_KINDS, "eraser"] as const;
+  return Object.fromEntries(
+    kinds.map((k) => {
+      const d = DEFAULT_SETTINGS.tools.sizes[k];
+      const list = Array.isArray(o[k]) ? (o[k] as unknown[]) : [];
+      const r = WIDTH_MM[k];
+      return [k, Array.from({ length: SIZE_PRESETS }, (_, i) => num(list[i], d[i]!, [r.min, r.max]))];
+    }),
+  ) as Record<WritingKind | "eraser", number[]>;
+}
+
 export function parseSettings(json: unknown): Settings {
   const d = DEFAULT_SETTINGS;
   const root = obj(json);
@@ -90,6 +104,9 @@ export function parseSettings(json: unknown): Settings {
       slots: Object.fromEntries(WRITING_KINDS.map((k) => [k, parseSlot(k, slots[k])])) as Record<WritingKind, SlotSettings>,
       active: TOOL_KINDS.includes(t.active as ToolKind) ? (t.active as ToolKind) : d.tools.active,
       eraserMm: num(t.eraserMm, d.tools.eraserMm, LIMITS.eraserMm),
+      eraserMode: t.eraserMode === "stroke" || t.eraserMode === "pixel" ? t.eraserMode : d.tools.eraserMode,
+      lassoMode: t.lassoMode === "rect" || t.lassoMode === "free" ? t.lassoMode : d.tools.lassoMode,
+      sizes: parseSizes(t.sizes),
       customInks: strings(t.customInks)
         .filter((c) => COLOR.test(c))
         .map((c) => c.toLowerCase())

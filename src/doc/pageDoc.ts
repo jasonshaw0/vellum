@@ -8,7 +8,9 @@ type Command =
   | { kind: "add"; stroke: Stroke }
   | { kind: "remove"; items: { stroke: Stroke; index: number }[] }
   | { kind: "move"; ids: string[]; dx: number; dy: number }
-  | { kind: "restyle"; items: { before: Stroke; after: Stroke }[] };
+  | { kind: "restyle"; items: { before: Stroke; after: Stroke }[] }
+  /** Strokes cut into pieces (the pixel eraser); `index` is where `before` stood. */
+  | { kind: "replace"; items: { before: Stroke; after: Stroke[]; index: number }[] };
 
 const HISTORY_LIMIT = 500;
 
@@ -75,6 +77,19 @@ export class PageDoc {
     if (items.length) this.#do({ kind: "restyle", items });
   }
 
+  /**
+   * Replaces strokes with others in their place in the drawing order (the pixel eraser's
+   * pieces; an empty list removes the stroke). Undoable as one step.
+   */
+  replace(changes: { id: string; after: Stroke[] }[]): void {
+    const index = new Map(this.#strokes.map((s, i) => [s.id, i]));
+    const items = changes.flatMap(({ id, after }) => {
+      const i = index.get(id);
+      return i === undefined ? [] : [{ before: this.#strokes[i]!, after, index: i }];
+    });
+    if (items.length) this.#do({ kind: "replace", items });
+  }
+
   undo(): boolean {
     const c = this.#undo.pop();
     if (!c) return false;
@@ -129,6 +144,11 @@ export class PageDoc {
       case "restyle":
         this.#replace(new Map(c.items.map((i) => [i.after.id, i.after])));
         break;
+      case "replace": {
+        const by = new Map(c.items.map((i) => [i.before.id, i.after]));
+        this.#strokes = this.#strokes.flatMap((s) => by.get(s.id) ?? [s]);
+        break;
+      }
     }
   }
 
@@ -149,6 +169,21 @@ export class PageDoc {
       case "restyle":
         this.#replace(new Map(c.items.map((i) => [i.before.id, i.before])));
         break;
+      case "replace": {
+        // Each stroke goes back where its first piece is; those erased whole, to their index.
+        const owner = new Map(c.items.flatMap((it) => it.after.map((p) => [p.id, it] as const)));
+        const back = new Set<Stroke>();
+        const next = this.#strokes.flatMap((s) => {
+          const it = owner.get(s.id);
+          if (!it) return [s];
+          if (back.has(it.before)) return [];
+          back.add(it.before);
+          return [it.before];
+        });
+        for (const it of [...c.items].sort((a, b) => a.index - b.index)) if (!back.has(it.before)) next.splice(it.index, 0, it.before);
+        this.#strokes = next;
+        break;
+      }
     }
   }
 

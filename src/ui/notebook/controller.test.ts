@@ -126,11 +126,62 @@ describe("NotebookController", () => {
     expect(t.c.tool).toBe("brush");
   });
 
-  it("erases strokes the eraser passes over", () => {
+  it("in stroke mode, erases whole strokes the eraser passes over", () => {
     penStroke(t.c, [stripPoint(t.c, 0.2, 0.6), stripPoint(t.c, 0.4, 0.6)]);
+    t.c.setEraserMode("stroke");
     t.c.run("slot6");
     penStroke(t.c, [stripPoint(t.c, 0.3, 0.3), stripPoint(t.c, 0.3, 0.9)]);
     expect(t.doc.strokes).toHaveLength(0);
+  });
+
+  it("the pixel eraser (the default) cuts a gap, shown live and undone in one step", () => {
+    const line = Array.from({ length: 21 }, (_, i) => stripPoint(t.c, 0.1 + i * 0.03, 0.6));
+    penStroke(t.c, line);
+    const id = t.doc.strokes[0]!.id;
+    t.c.run("slot6");
+    expect(t.settings.current.tools.eraserMode).toBe("pixel");
+    const [x, y0] = stripPoint(t.c, 0.4, 0.3), [, y1] = stripPoint(t.c, 0.4, 0.9);
+    t.c.accept(x, y0);
+    t.c.router.onStart({ ...t.c.toPage(x, y0), p: 0.5, t: 0 });
+    t.c.router.onMove([{ ...t.c.toPage(x, y1), p: 0.5, t: 8 }], []);
+    // Mid-gesture the page already shows the pieces; the note is not changed yet.
+    expect(t.c.prepared).toHaveLength(2);
+    expect(t.doc.strokes).toHaveLength(1);
+    t.c.router.onEnd();
+    expect(t.doc.strokes).toHaveLength(2);
+    t.c.run("undo");
+    expect(t.doc.strokes.map((s) => s.id)).toEqual([id]);
+  });
+
+  it("selects with a rectangle in rectangle mode", () => {
+    penStroke(t.c, [stripPoint(t.c, 0.3, 0.6), stripPoint(t.c, 0.35, 0.65)]);
+    t.c.setLassoMode("rect");
+    t.c.run("lasso");
+    penStroke(t.c, [stripPoint(t.c, 0.2, 0.2), stripPoint(t.c, 0.3, 0.5), stripPoint(t.c, 0.5, 0.95)]);
+    expect(t.c.liveSelection).toHaveLength(1);
+  });
+
+  it("steps the width and picks width presets for the tool in hand", () => {
+    t.c.run("slot1");
+    const mm = t.settings.current.tools.slots.fountain.mm;
+    t.c.run("sizeUp");
+    expect(t.settings.current.tools.slots.fountain.mm).toBeGreaterThan(mm);
+    t.c.run("size5");
+    expect(t.settings.current.tools.slots.fountain.mm).toBe(t.settings.current.tools.sizes.fountain[4]);
+    t.c.run("slot6");
+    t.c.run("size1");
+    expect(t.settings.current.tools.eraserMm).toBe(t.settings.current.tools.sizes.eraser[0]);
+    t.c.run("lasso");
+    expect(t.c.run("sizeUp")).toBe(false);
+  });
+
+  it("clears the current sheet, undoably", () => {
+    penStroke(t.c, [stripPoint(t.c, 0.2, 0.6), stripPoint(t.c, 0.4, 0.6)]);
+    penStroke(t.c, [stripPoint(t.c, 0.2, 0.7), stripPoint(t.c, 0.4, 0.7)]);
+    expect(t.c.clearSheet()).toBe(2);
+    expect(t.doc.strokes).toHaveLength(0);
+    t.c.run("undo");
+    expect(t.doc.strokes).toHaveLength(2);
   });
 
   it("selects with the lasso, drags the selection, Esc clears it", () => {

@@ -37,6 +37,7 @@ export function paintTools(ctx: CanvasRenderingContext2D, v: ViewTransform, s: O
     ctx.beginPath();
     ctx.moveTo(s.lassoPath[0]!.x, s.lassoPath[0]!.y);
     for (const p of s.lassoPath) ctx.lineTo(p.x, p.y);
+    ctx.closePath();
     ctx.stroke();
     ctx.setLineDash([]);
   }

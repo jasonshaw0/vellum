@@ -30,6 +30,9 @@ export interface WritingSettings {
 export type WritingKind = "fountain" | "fineliner" | "brush" | "pencil" | "highlighter";
 export type ToolKind = WritingKind | "eraser" | "lasso";
 
+export type EraserMode = "pixel" | "stroke";
+export type LassoMode = "free" | "rect";
+
 export interface SlotSettings {
   /** The pen preset that gives this tool its feel (smoothing, pressure, nib...). */
   preset: string;
@@ -44,6 +47,12 @@ export interface ToolSettings {
   active: ToolKind;
   /** Eraser width in millimetres. */
   eraserMm: number;
+  /** "pixel" cuts away only the ink under the eraser; "stroke" removes whole strokes it touches. */
+  eraserMode: EraserMode;
+  /** "free" draws round what to select; "rect" drags a rectangle. */
+  lassoMode: LassoMode;
+  /** Five widths per tool (mm), picked with Alt+1…5. */
+  sizes: Record<WritingKind | "eraser", number[]>;
   /** Custom inks added from the picker, newest first. */
   customInks: string[];
 }

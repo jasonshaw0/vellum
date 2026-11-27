@@ -12,12 +12,24 @@ export const DEFAULT_SLOTS: Record<WritingKind, SlotSettings> = {
   highlighter: { preset: "builtin:highlighter", ink: "highlight", mm: 5 },
 };
 
+/** How many width presets each tool has (Alt+1…). */
+export const SIZE_PRESETS = 5;
+
+export const DEFAULT_SIZES: Record<WritingKind | "eraser", number[]> = {
+  fountain: [0.4, 0.6, 0.8, 1.2, 2],
+  fineliner: [0.2, 0.4, 0.6, 1, 1.6],
+  brush: [0.6, 1, 1.6, 2.6, 4],
+  pencil: [0.4, 0.6, 0.8, 1.2, 2],
+  highlighter: [3, 5, 7, 9, 12],
+  eraser: [2, 3, 6, 10, 20],
+};
+
 export const DEFAULT_SETTINGS: Settings = {
   version: 2,
   paper: { pattern: "ruled", paperColor: "auto", lineColor: "auto", lineStrength: 1, pitch: LINE_SPACING, marginLine: true, size: "a4" },
   writing: { stripLines: 1.6, stripHeight: 0.22, advanceZone: 0.25, advanceStep: 0.6, advanceOnLift: true },
   keys: DEFAULT_BINDINGS,
-  tools: { slots: DEFAULT_SLOTS, active: "fountain", eraserMm: 3, customInks: [] },
+  tools: { slots: DEFAULT_SLOTS, active: "fountain", eraserMm: 3, eraserMode: "pixel", lassoMode: "free", sizes: DEFAULT_SIZES, customInks: [] },
   appearance: { theme: "light", cursor: "dot", uiScale: "auto" },
 };
 
