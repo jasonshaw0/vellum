@@ -11,7 +11,8 @@
   import { browserLocalData, readJsonFile, setupFolder } from "./notes/setup";
   import { errorReason, type NotesStore } from "./notes/store";
   import { createAutosaver, type Autosaver } from "./ui/autosave";
-  import Dialog, { type DialogSpec } from "./ui/app/Dialog.svelte";
+  import Dialog, { type DialogSpec } from "./ui/kit/Dialog.svelte";
+  import { overlays } from "./ui/overlay/stack.svelte";
   import Welcome from "./ui/app/Welcome.svelte";
   import LibraryView, { type LibraryAction } from "./ui/library/Library.svelte";
   import Notebook from "./ui/notebook/Notebook.svelte";
@@ -49,9 +50,22 @@
   let libraryError: string | null = $state(null);
   let dialog: DialogSpec | null = $state.raw(null);
 
+  // The theme follows settings once a folder is open; index.html paints the last one used
+  // before that, from this copy.
   $effect(() => {
-    document.documentElement.dataset.theme = settings?.current.appearance.theme ?? "dark";
+    const theme = settings?.current.appearance.theme;
+    if (!theme) return;
+    document.documentElement.dataset.theme = theme;
+    save("vellum.theme", theme);
   });
+
+  /** Esc closes the top overlay (sheet, popover, menu, key capture) before anything else sees it. */
+  function onEscape(e: KeyboardEvent) {
+    if (e.key === "Escape" && overlays.closeTop()) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }
 
   const title = $derived.by(() => {
     void libVersion;
@@ -435,45 +449,10 @@
   <Dialog {...dialog} />
 {/if}
 
+<svelte:window onkeydowncapture={onEscape} />
+
 <style>
-  :global(:root[data-theme="dark"]) {
-    color-scheme: dark;
-    --bg: #26282e;
-    --panel: #1f2126;
-    --paper: #fffdf7;
-    --paper-ink: #1f2430;
-    --paper-muted: #6b7280;
-    --paper-line: #dcd8d0;
-    --ink: #e8e6e1;
-    --muted: #9a9ca3;
-    --line: #3a3d45;
-    --hover: #2c2f36;
-    --selected: #2f3a55;
-    --accent: #3b5bab;
-  }
-  :global(:root[data-theme="light"]) {
-    --bg: #f4f2ee;
-    --panel: #fbfaf7;
-    --paper: #fffdf7;
-    --paper-ink: #1f2430;
-    --paper-muted: #6b7280;
-    --paper-line: #dcd8d0;
-    --ink: #1f2430;
-    --muted: #6b7280;
-    --line: #dcd8d0;
-    --hover: #efece6;
-    --selected: #e3e9f5;
-    --accent: #3b5bab;
-  }
-  :global(:root) {
-    font-family: system-ui, "Segoe UI", sans-serif;
-    font-size: 15px;
-  }
-  :global(body) {
-    margin: 0;
-    background: var(--bg);
-    color: var(--ink);
-  }
+  /* Base look for the screens not yet rebuilt on the kit (removed in the cleanup phase). */
   :global(button) {
     font: inherit;
     font-size: 0.8rem;
@@ -482,11 +461,9 @@
     border-radius: 6px;
     background: var(--panel);
     color: var(--ink);
-    cursor: pointer;
   }
   :global(button:disabled) {
     opacity: 0.5;
-    cursor: default;
   }
   :global(select, input[type="text"]) {
     font: inherit;

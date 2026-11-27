@@ -1,0 +1,47 @@
+/* App-wide basics: page ground, type, focus, motion. Tokens live in tokens.css. */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--desk);
+  color: var(--ui-ink);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 22px;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
+input, textarea { user-select: text; }
+
+/* One focus ring everywhere; leather surfaces swap its colour. */
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.on-leather :focus-visible, .vl-case :focus-visible, .vl-rail :focus-visible { outline-color: var(--focus-on-leather); }
+
+.tabular { font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Old token names, kept until every screen is rebuilt on the new ones (removed in the cleanup phase). */
+:root {
+  --bg: var(--desk);
+  --panel: var(--paper);
+  --paper-ink: var(--ink-navy);
+  --paper-muted: var(--ui-muted);
+  --paper-line: var(--rule);
+  --ink: var(--ui-ink);
+  --muted: var(--ui-muted);
+  --hover: var(--paper-shade);
+  --selected: var(--oxblood-soft);
+  --accent: var(--oxblood);
+}

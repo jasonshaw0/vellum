@@ -1,0 +1,241 @@
+/* Vellum components, ported from design/ds/bundle.css (classes keep the vl- prefix).
+   Values come from tokens.css; nothing here re-declares a token. */
+
+
+.vl-root, .vl-root * { box-sizing: border-box; }
+.vl-focusable:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.vl-num { font-variant-numeric: tabular-nums; }
+
+/* ---------- Wordmark ---------- */
+.vl-wordmark { font-family: var(--font-serif); font-style: italic; font-weight: 700; font-size: 30px; line-height: 36px; letter-spacing: -0.01em; color: var(--ui-ink); margin: 0; }
+.vl-wordmark.sm { font-size: 22px; line-height: 28px; }
+
+/* ---------- Breadcrumb ---------- */
+.vl-crumbs { display: flex; align-items: center; gap: var(--space-3); font-size: 16px; line-height: 22px; min-width: 0; }
+.vl-crumbs a { color: var(--ui-muted); text-decoration: none; border-radius: var(--radius-xs); white-space: nowrap; }
+.vl-crumbs a:hover { color: var(--ui-ink); }
+.vl-crumbs .sep { color: var(--ui-muted); display: inline-flex; }
+.vl-crumbs .here { color: var(--ui-ink); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vl-divider-v { width: 1px; height: 24px; background: var(--line); flex: none; }
+
+/* ---------- SegmentedControl ---------- */
+.vl-seg { display: inline-flex; padding: 4px; gap: 2px; background: var(--desk-raised); border-radius: var(--radius-pill); }
+.vl-seg button { appearance: none; border: 0; background: transparent; color: var(--ui-muted); font: 500 14px/20px var(--font-ui); padding: var(--space-2) var(--space-5); border-radius: var(--radius-pill); cursor: pointer; transition: background-color .16s ease, color .16s ease; }
+.vl-seg button:hover { color: var(--ui-ink); }
+.vl-seg button[aria-pressed="true"] { background: var(--control-on); color: var(--ui-ink); box-shadow: var(--shadow-pop); }
+
+/* ---------- IconButton ---------- */
+.vl-iconbtn { appearance: none; width: 40px; height: 40px; flex: none; border-radius: var(--radius-pill); border: 1px solid var(--line); background: transparent; color: var(--ui-ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: background-color .16s ease; }
+.vl-iconbtn:hover { background: var(--desk-raised); }
+.vl-iconbtn[aria-pressed="true"] { background: var(--ui-ink); color: var(--paper); border-color: var(--ui-ink); }
+.vl-iconbtn:disabled { color: var(--ui-muted); cursor: default; background: transparent; opacity: .55; }
+.vl-iconbtn.on-leather { border-color: transparent; background: var(--leather-raised); color: var(--leather-ink); }
+.vl-iconbtn.on-leather:hover { background: var(--stitch); }
+.vl-iconbtn.on-leather:focus-visible { outline-color: var(--focus-on-leather); }
+.vl-iconbtn.bare { border-color: transparent; }
+.vl-icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; display: block; }
+
+/* ---------- SaveStatus ---------- */
+.vl-save { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; color: var(--ui-muted); font-variant-numeric: tabular-nums; }
+.vl-save .dot { width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--status-saved); flex: none; }
+.vl-save.saving .dot { background: var(--status-syncing); animation: vl-pulse 1.2s ease-in-out infinite; }
+.vl-save.offline .dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ui-muted); }
+.vl-save.error { color: var(--oxblood); }
+.vl-save.error .dot { background: var(--status-error); }
+.vl-save button { appearance: none; border: 0; background: none; padding: 0; font: inherit; color: var(--oxblood); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; border-radius: var(--radius-xs); }
+@keyframes vl-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .vl-save.saving .dot { animation: none; } }
+
+/* ---------- TopBar ---------- */
+.vl-topbar { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-5); background: var(--desk); }
+.vl-topbar .left, .vl-topbar .right { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
+.vl-topbar .right { justify-content: flex-end; gap: var(--space-2); }
+.vl-topbar .right .vl-save { margin-right: var(--space-3); }
+
+/* ---------- Keycap ---------- */
+.vl-key { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 var(--space-1); border: 1px solid currentColor; border-radius: var(--radius-xs); font: 600 11px/14px var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ui-muted); }
+.vl-key.on-leather { color: var(--leather-muted); }
+.vl-key.wide { height: 28px; padding: 0 var(--space-3); font-size: 13px; font-weight: 500; border-color: var(--line); background: var(--paper); }
+
+/* ---------- Pill ---------- */
+.vl-pill { display: inline-flex; align-items: center; gap: var(--space-1); height: 32px; padding: 0 var(--space-4); border-radius: var(--radius-pill); border: 1px solid var(--line); background: var(--paper); color: var(--ui-muted); font: 500 13px/18px var(--font-ui); font-variant-numeric: tabular-nums; }
+
+/* ---------- ZoomStepper ---------- */
+.vl-stepper { display: inline-flex; align-items: center; height: 32px; border-radius: var(--radius-pill); border: 1px solid var(--line); background: var(--paper); color: var(--ui-ink); font: 500 13px/18px var(--font-ui); font-variant-numeric: tabular-nums; }
+.vl-stepper button { appearance: none; border: 0; background: none; color: var(--ui-muted); width: 36px; height: 30px; border-radius: var(--radius-pill); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.vl-stepper button:hover { color: var(--ui-ink); background: var(--paper-shade); }
+.vl-stepper output { min-width: 44px; text-align: center; }
+
+/* ---------- PenGlyph ---------- */
+.vl-pen { display: block; overflow: visible; }
+.vl-pen .brass { fill: var(--brass); }
+.vl-pen .wood { fill: var(--wood); }
+.vl-pen .lacquer { fill: var(--lacquer); }
+.vl-pen .eraser { fill: var(--eraser); }
+.vl-pen .eraser-edge { fill: #fff; opacity: .22; }
+.vl-pen .graphite { fill: var(--graphite); }
+.vl-pen .jet { fill: var(--jet); }
+.vl-pen .steel { fill: var(--steel); }
+.vl-pen .slate { fill: var(--slate); }
+.vl-pen .walnut { fill: var(--walnut); }
+.vl-pen .vellum { fill: var(--vellum); }
+.vl-pen .facet { fill: #fff; opacity: .18; }
+.vl-pen .rib { fill: #000; opacity: .28; }
+.vl-pen .slit { stroke: var(--jet); stroke-width: 1; }
+.vl-pen .rope { fill: none; stroke: var(--brass); stroke-width: 3.5; stroke-linecap: round; }
+.vl-pen .rope-twist { fill: none; stroke: #000; stroke-opacity: .28; stroke-width: 3.5; stroke-dasharray: 1.6 3; }
+.vl-pen .wrap { stroke: #000; stroke-opacity: .45; stroke-width: 1.5; }
+
+/* ---------- ToolRail (vertical pencil case) ---------- */
+.vl-rail { position: relative; width: 236px; padding: var(--space-4); background: var(--leather); border-radius: var(--radius-xl); box-shadow: var(--shadow-leather); color: var(--leather-ink); }
+.vl-rail::before { content: ""; position: absolute; inset: 10px; border: 1.5px dashed var(--stitch); border-radius: calc(var(--radius-xl) - 10px); pointer-events: none; }
+.vl-rail ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; position: relative; }
+.vl-rail .slot { appearance: none; width: 100%; border: 0; background: transparent; padding: var(--space-3) var(--space-2) var(--space-2); border-radius: var(--radius-md); display: grid; gap: var(--space-1); justify-items: start; cursor: pointer; color: inherit; }
+.vl-rail .slot:hover { background: var(--leather-raised); }
+.vl-rail .slot:focus-visible { outline: 2px solid var(--focus-on-leather); outline-offset: -2px; }
+.vl-rail .slot .vl-pen { transition: transform .2s cubic-bezier(.2,.7,.2,1); }
+.vl-rail .slot[aria-pressed="true"] .vl-pen { transform: translateX(14px); }
+.vl-rail .slot[aria-pressed="true"] .vl-key { color: var(--leather-ink); }
+.vl-rail .readout { position: relative; margin-top: var(--space-3); padding: var(--space-3) var(--space-2) var(--space-1); border-top: 1px solid var(--stitch); display: grid; grid-template-columns: 12px 1fr; column-gap: var(--space-2); align-items: center; }
+.vl-rail .readout .ink { width: 12px; height: 12px; border-radius: var(--radius-pill); box-shadow: 0 0 0 1.5px var(--leather-muted); }
+.vl-rail .readout b { font: 500 15px/22px var(--font-ui); }
+.vl-rail .readout span { grid-column: 2; font: 400 13px/18px var(--font-ui); color: var(--leather-muted); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .vl-rail .slot .vl-pen { transition: none; } }
+
+/* ---------- ToolDock · case (leather pencil case) ---------- */
+.vl-case { position: relative; display: inline-flex; align-items: center; gap: var(--space-4); height: 116px; padding: 0 var(--space-6) 0 var(--space-4); background: var(--leather); border-radius: var(--radius-pill); box-shadow: var(--shadow-leather); color: var(--leather-ink); }
+.vl-case::before { content: ""; position: absolute; inset: 7px; border: 1.5px dashed var(--stitch); border-radius: inherit; pointer-events: none; }
+.vl-case .handle, .vl-mini .handle { flex: none; display: grid; place-items: center; cursor: grab; border-radius: var(--radius-pill); position: relative; }
+.vl-case .handle { width: 32px; height: 64px; background: var(--leather-raised); color: var(--leather-muted); }
+.vl-case .handle svg, .vl-mini .handle svg { width: 8px; height: 14px; fill: currentColor; }
+.vl-case .handle:focus-visible { outline: 2px solid var(--focus-on-leather); outline-offset: 2px; }
+.vl-case .pocket { position: relative; height: 100px; align-self: flex-end; margin-bottom: 8px; clip-path: inset(-200px 0 0 0); }
+.vl-case .well { position: absolute; left: 0; right: 0; top: 14px; bottom: 30px; background: var(--case-well); border-radius: var(--radius-xl) var(--radius-xl) 6px 6px; }
+.vl-case .pens { position: relative; display: flex; align-items: flex-end; gap: var(--space-2); height: 100%; padding: 0 var(--space-6) 0 var(--space-5); }
+.vl-case .pen { appearance: none; border: 0; background: none; padding: 0; width: 44px; height: 100%; display: flex; justify-content: center; align-items: flex-start; cursor: pointer; border-radius: var(--radius-sm); }
+.vl-case .pen .vl-pen { transform: translateY(-22px); transition: transform .2s cubic-bezier(.2,.7,.2,1); }
+.vl-case .pen:hover .vl-pen { transform: translateY(-30px); }
+.vl-case .pen[aria-pressed="true"] .vl-pen { transform: translateY(-46px); }
+.vl-case .pen:focus-visible { outline: 2px solid var(--focus-on-leather); outline-offset: -2px; }
+.vl-case .flap { position: absolute; left: 0; right: 0; bottom: 0; height: 46px; background: var(--leather-raised); border-radius: 6px 6px var(--radius-xl) var(--radius-xl); box-shadow: 0 -2px 6px rgba(0,0,0,.35); pointer-events: none; }
+.vl-case .flap::before { content: ""; position: absolute; left: 10px; right: 10px; top: 6px; border-top: 1.5px dashed var(--stitch); }
+.vl-case .flap .tab { position: absolute; left: var(--space-6); top: 16px; width: 22px; height: 4px; border-radius: var(--radius-pill); background: var(--brass); }
+.vl-case .flap .stamp { position: absolute; right: var(--space-5); bottom: 8px; font: italic 700 15px/1 var(--font-serif); color: var(--leather); text-shadow: 0 1px 0 rgba(255,255,255,.07); letter-spacing: -0.01em; }
+.vl-case .sep { width: 1px; align-self: stretch; margin: 22px 0; border-left: 1.5px dashed var(--stitch); position: relative; }
+.vl-case .inks { display: grid; grid-template-columns: repeat(6, 36px); gap: var(--space-1) var(--space-2); position: relative; }
+@media (prefers-reduced-motion: reduce) { .vl-case .pen .vl-pen { transition: none; } }
+
+/* ---------- ToolDock · minimal ---------- */
+.vl-mini { display: inline-flex; align-items: center; gap: var(--space-3); height: 64px; padding: 0 var(--space-3) 0 var(--space-2); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-pill); box-shadow: var(--shadow-pop); color: var(--ui-ink); }
+.vl-mini .handle { width: 20px; height: 40px; color: var(--ui-muted); }
+.vl-mini .handle:focus-visible { outline: 2px solid var(--focus); }
+.vl-mini .tools { display: flex; gap: var(--space-1); }
+.vl-mini .tool { appearance: none; position: relative; width: 48px; height: 48px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ui-ink); display: grid; place-items: center; cursor: pointer; }
+.vl-mini .tool .vl-icon { width: 22px; height: 22px; }
+.vl-mini .tool:hover { background: var(--paper-shade); }
+.vl-mini .tool[aria-pressed="true"] { background: var(--ui-ink); color: var(--paper); }
+.vl-mini .tool .badge { position: absolute; right: 9px; bottom: 9px; width: 9px; height: 9px; border-radius: var(--radius-pill); box-shadow: 0 0 0 2px var(--paper), inset 0 0 0 1px rgba(127,127,127,.35); }
+.vl-mini .tool[aria-pressed="true"] .badge { box-shadow: 0 0 0 2px var(--paper); }
+.vl-mini .tool:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.vl-mini .sep { width: 1px; height: 32px; background: var(--line); }
+.vl-mini .inks { display: flex; gap: var(--space-1); }
+
+/* ---------- StrokeControl ---------- */
+.vl-strokectl { display: inline-flex; align-items: center; gap: 6px; position: relative; }
+.vl-strokectl.col { flex-direction: column; padding: 6px; border-radius: var(--radius-lg); background: var(--case-well); }
+.vl-strokectl button { appearance: none; border: 0; cursor: pointer; display: grid; place-items: center; }
+.vl-strokectl.col button { width: 52px; height: 22px; border-radius: var(--radius-pill); background: var(--leather-raised); color: var(--leather-ink); }
+.vl-strokectl.col button:hover { background: var(--stitch); }
+.vl-strokectl.col button:focus-visible { outline: 2px solid var(--focus-on-leather); }
+.vl-strokectl.row button { width: 32px; height: 32px; border-radius: var(--radius-pill); background: var(--desk-raised); color: var(--ui-ink); }
+.vl-strokectl.row button:hover { background: var(--line); }
+.vl-strokectl.row button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.vl-strokectl button:disabled { opacity: .45; cursor: default; }
+.vl-strokectl output { display: block; }
+.vl-stroke-tile { display: grid; place-items: center; width: 52px; height: 34px; border-radius: var(--radius-sm); background: var(--paper); }
+.vl-strokectl.row .vl-stroke-tile { width: 44px; height: 36px; box-shadow: inset 0 0 0 1px var(--line); }
+.vl-stroke-tile svg { width: 40px; height: 24px; overflow: visible; }
+
+/* ---------- InkSwatch ---------- */
+.vl-swatch { appearance: none; width: 36px; height: 36px; border-radius: var(--radius-pill); border: 0; padding: 0; cursor: pointer; display: inline-grid; place-items: center; background: transparent; }
+.vl-swatch i { width: 28px; height: 28px; border-radius: var(--radius-pill); display: grid; place-items: center; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+.vl-swatch[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--leather-ink); }
+.vl-swatch:focus-visible { outline: 2px solid var(--focus-on-leather); outline-offset: 2px; }
+.vl-swatch.on-paper i { box-shadow: inset 0 0 0 1px rgba(127,127,127,.3); }
+.vl-swatch.on-paper[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--ui-ink); }
+.vl-swatch.on-paper:focus-visible { outline-color: var(--focus); }
+.vl-swatch.custom i { background: conic-gradient(var(--ink-oxblood), var(--ink-vermilion), var(--ink-amber), var(--ink-yellow), var(--ink-fir), var(--ink-teal), var(--ink-blue), var(--ink-violet), var(--ink-oxblood)); }
+.vl-swatch.custom .vl-icon { width: 18px; height: 18px; padding: 3px; border-radius: var(--radius-pill); background: var(--leather); color: var(--leather-ink); stroke-width: 2.25; }
+.vl-mini .vl-swatch.custom .vl-icon { background: var(--paper); color: var(--ui-ink); }
+
+/* ---------- NibPicker ---------- */
+.vl-nibs { display: inline-flex; align-items: center; gap: 2px; }
+.vl-nibs button { appearance: none; border: 0; background: none; width: 28px; height: 36px; display: grid; place-items: center; cursor: pointer; border-radius: var(--radius-sm); color: var(--leather-muted); }
+.vl-nibs button i { display: block; border-radius: var(--radius-pill); background: currentColor; }
+.vl-nibs button[aria-checked="true"] { color: var(--leather-ink); }
+.vl-nibs button:focus-visible { outline: 2px solid var(--focus-on-leather); }
+
+/* ---------- Page ---------- */
+.vl-page { position: relative; background-color: var(--paper); border-radius: 2px; box-shadow: var(--shadow-page); overflow: hidden;
+  background-image: linear-gradient(to bottom, transparent calc(var(--rule-pitch) - 1px), var(--rule) calc(var(--rule-pitch) - 1px));
+  background-size: 100% var(--rule-pitch); background-position: 0 var(--header-band); background-repeat: repeat-y; }
+.vl-page .head-band { position: absolute; inset: 0 0 auto 0; height: var(--header-band); background: var(--paper); }
+.vl-page .margin { position: absolute; top: 0; bottom: 0; left: var(--margin-inset); width: 3px; border-left: 1px solid var(--rule-margin); border-right: 1px solid var(--rule-margin); opacity: .9; }
+.vl-page header { position: absolute; top: 0; left: calc(var(--margin-inset) + var(--space-6)); right: var(--space-7); height: var(--header-band); display: flex; align-items: center; gap: var(--space-6); }
+.vl-page .eyebrow { font: 600 12px/16px var(--font-ui); letter-spacing: .14em; color: var(--oxblood); }
+.vl-page .folio { font: italic 400 18px/24px var(--font-serif); color: var(--ui-muted); }
+.vl-page header .spacer { flex: 1; }
+.vl-page .body { position: relative; padding: var(--header-band) var(--space-7) var(--space-6) calc(var(--margin-inset) + var(--space-6)); }
+.vl-page .gutter { position: absolute; left: 0; width: var(--margin-inset); top: var(--header-band); bottom: 0; }
+
+/* demo ink — preview content only */
+.vl-hand { font-family: var(--font-hand); color: var(--ink-navy); font-size: 28px; line-height: var(--rule-pitch); margin: 0; }
+.vl-hand h3 { font: 700 40px/var(--rule-pitch) var(--font-hand); margin: 0; }
+.vl-hand .u { text-decoration: underline; text-decoration-color: var(--ink-oxblood); text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.vl-hand .red { color: var(--ink-oxblood); }
+.vl-hand .fir { color: var(--ink-fir); }
+.vl-hand mark { background: var(--highlight); color: inherit; border-radius: var(--radius-xs); padding: 0 4px; }
+
+/* ---------- WritingStrip ---------- */
+.vl-strip { position: relative; height: 240px; border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--paper); box-shadow: var(--shadow-page); overflow: hidden; }
+.vl-strip .lane { position: absolute; left: 0; right: 0; top: 50%; height: 0; border-top: 1px dashed var(--rule); }
+.vl-strip .base { position: absolute; left: 0; right: 0; top: 75%; border-top: 1px solid var(--rule); }
+.vl-strip .margin { position: absolute; top: 0; bottom: 0; left: 44px; width: 6px; border-left: 1px solid var(--rule-margin); border-right: 1px solid var(--rule-margin); }
+.vl-strip .ink { position: absolute; left: 96px; right: 140px; top: 38%; font: 400 80px/1 var(--font-hand); color: var(--ink-navy); white-space: nowrap; overflow: hidden; -webkit-mask-image: linear-gradient(to left, transparent, #000 48px); mask-image: linear-gradient(to left, transparent, #000 48px); }
+.vl-strip .ink .caret { display: inline-block; width: 22px; height: 22px; margin-left: 6px; border-radius: var(--radius-pill); border: 1.5px solid var(--ui-muted); vertical-align: middle; position: relative; }
+.vl-strip .ink .caret::after { content: ""; position: absolute; inset: 5px; border-radius: inherit; background: var(--ui-ink); }
+.vl-strip .ghost { position: absolute; left: 96px; top: -46px; font: 400 80px/1 var(--font-hand); color: var(--ink-navy); opacity: .9; white-space: nowrap; }
+.vl-strip .controls { position: absolute; top: var(--space-4); left: var(--space-5); display: flex; gap: var(--space-2); }
+.vl-strip .advance { position: absolute; right: var(--space-5); top: 50%; transform: translateY(-50%); display: grid; justify-items: center; gap: var(--space-2); }
+.vl-strip .advance .vl-iconbtn { width: 56px; height: 56px; background: var(--paper); box-shadow: var(--shadow-pop); }
+.vl-strip .ruler { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; background-image: linear-gradient(to right, var(--line) 1px, transparent 1px); background-size: 40px 100%; }
+
+/* ---------- PageNavigator ---------- */
+.vl-nav { display: grid; justify-items: center; gap: var(--space-3); width: 96px; }
+.vl-nav .sheet { position: relative; width: 96px; height: 300px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-4) var(--space-2); display: grid; align-content: start; gap: 6px; overflow: hidden; }
+.vl-nav .sheet i { display: block; height: 2px; border-radius: 1px; background: var(--ui-muted); opacity: .35; }
+.vl-nav .view { position: absolute; left: 3px; right: 3px; border: 1.5px solid var(--oxblood); border-radius: 6px; background: color-mix(in srgb, var(--oxblood-soft) 55%, transparent); pointer-events: none; }
+.vl-nav .count { font: 500 13px/18px var(--font-ui); color: var(--ui-muted); font-variant-numeric: tabular-nums; }
+.vl-nav .vl-iconbtn { width: 32px; height: 32px; }
+
+/* ---------- NotebookCover ---------- */
+.vl-book { appearance: none; border: 0; padding: 0; background: none; text-align: left; cursor: pointer; display: grid; gap: var(--space-3); width: 200px; color: var(--ui-ink); font-family: var(--font-ui); border-radius: var(--radius-md); }
+.vl-book .cover { position: relative; height: 260px; border-radius: 4px var(--radius-md) var(--radius-md) 4px; box-shadow: var(--shadow-page); overflow: hidden; transition: transform .2s cubic-bezier(.2,.7,.2,1); }
+.vl-book:hover .cover { transform: translateY(-4px); }
+.vl-book .spine { position: absolute; top: 0; bottom: 0; left: 18px; width: 4px; background: rgba(255,255,255,.18); }
+.vl-book .spine.r { left: auto; right: 14px; }
+.vl-book .label { position: absolute; left: 44px; right: 32px; top: 64px; padding: var(--space-3) var(--space-3); border-radius: var(--radius-xs); background: var(--vellum); color: var(--midnight); }
+.vl-book .label b { display: block; font: italic 600 18px/22px var(--font-serif); }
+.vl-book .label span { display: block; margin-top: 2px; font: 600 10px/14px var(--font-ui); letter-spacing: .14em; color: var(--midnight); }
+.vl-book .meta { display: grid; gap: 2px; }
+.vl-book .meta b { font: 500 16px/22px var(--font-ui); }
+.vl-book .meta span { font: 400 13px/18px var(--font-ui); color: var(--ui-muted); font-variant-numeric: tabular-nums; }
+.vl-book.midnight .cover { background: var(--midnight); }
+.vl-book.slate .cover { background: var(--slate); }
+.vl-book.oxblood .cover { background: var(--ink-oxblood); }
+.vl-book.fir .cover { background: var(--ink-fir); }
+.vl-book.vellum .cover { background: var(--vellum); }
+.vl-book.vellum .spine { background: rgba(52,42,37,.12); }
+.vl-book.vellum .label { background: var(--midnight); color: var(--vellum); }
+.vl-book.vellum .label span { color: var(--vellum); }
+@media (prefers-reduced-motion: reduce) { .vl-book .cover { transition: none; } }
