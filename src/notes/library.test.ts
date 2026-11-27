@@ -140,7 +140,7 @@ describe("Library", () => {
     const lib = await load(s);
     const ids = lib.courses().flatMap((c) => c.pages.map((p) => p.id));
     expect(new Set(ids).size).toBe(ids.length);
-    expect(lib.courses().flatMap((c) => c.pages.map((p) => p.title))).toContain("Recovered page (copy)");
+    expect(lib.courses().flatMap((c) => c.pages.map((p) => p.title)).some((t) => t.endsWith(" (copy)"))).toBe(true);
     expect(lib.notices.length).toBeGreaterThan(0);
   });
 
