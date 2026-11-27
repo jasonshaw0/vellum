@@ -41,7 +41,7 @@
   ] as const;
   type SectionId = (typeof SECTIONS)[number]["id"];
 
-  const SECTION_KEY = "pcnotes.settings.section";
+  const SECTION_KEY = "vellum.settings.section";
   const known = (v: string | null): v is SectionId => SECTIONS.some((s) => s.id === v);
   const saved = load(SECTION_KEY);
   let section: SectionId = $state(known(saved) ? saved : "tools");

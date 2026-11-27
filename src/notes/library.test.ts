@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Library } from "./library";
 import { MemoryStore } from "./memoryStore";
-import { ROOT, courseFile, pageFile } from "./paths";
+import { LEGACY_ROOT, ROOT, courseFile, pageFile } from "./paths";
 
 const now = () => new Date(Date.UTC(2026, 10, 26, 12));
 const load = (s: MemoryStore) => Library.load(s, now);
@@ -27,6 +27,16 @@ describe("Library", () => {
     expect(titles(again)).toEqual(["Linear Algebra: ", "Calculus II: 3.2 Trig substitution, 3.1 Integration by parts"]);
   });
 
+  it("renames a pcnotes.json course list to vellum.json and keeps its order", async () => {
+    const { s, lib, lin } = await sample();
+    await lib.moveCourse(lin.id, 0);
+    await s.move(ROOT, LEGACY_ROOT);
+    const again = await load(s);
+    expect(titles(again)).toEqual(["Linear Algebra: ", "Calculus II: 3.1 Integration by parts, 3.2 Trig substitution"]);
+    expect(await s.read(LEGACY_ROOT)).toBeNull();
+    expect(await s.read(ROOT)).not.toBeNull();
+  });
+
   it("adopts an unlisted page file as a recovered page", async () => {
     const { s, calc } = await sample();
     await s.write(pageFile(calc.id, "orphan"), '{"version":2,"id":"orphan","strokes":[]}');
@@ -42,7 +52,7 @@ describe("Library", () => {
     expect(JSON.parse(s.files.get(courseFile(calc.id))!.text).pages).toHaveLength(1);
   });
 
-  it("adopts a course folder missing from pcnotes.json and drops a listed one that is gone", async () => {
+  it("adopts a course folder missing from vellum.json and drops a listed one that is gone", async () => {
     const { s, calc } = await sample();
     s.files.set(ROOT, { text: JSON.stringify({ version: 1, courses: ["gone", calc.id] }), mtime: 99 });
     const lib = await load(s);
@@ -105,7 +115,7 @@ describe("Library", () => {
     expect(lib.pagePath(p1.id)).toBeNull();
   });
 
-  it("leaves a course from a newer pcnotes untouched and read-only", async () => {
+  it("leaves a course from a newer Vellum untouched and read-only", async () => {
     const { s, calc } = await sample();
     const text = JSON.stringify({ version: 9, name: "Future", pages: [] });
     s.files.set(courseFile(calc.id), { text, mtime: 99 });

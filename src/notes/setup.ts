@@ -85,7 +85,7 @@ export async function importLocalStorage(store: NotesStore, local: LocalData): P
 }
 
 /**
- * Lays out a new folder. pcnotes.json is written last: until it exists the folder still
+ * Lays out a new folder. vellum.json is written last: until it exists the folder still
  * counts as new, so an interrupted setup simply runs again.
  */
 export async function setupFolder(store: NotesStore, local: LocalData, now: () => Date = () => new Date()): Promise<void> {

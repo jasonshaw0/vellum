@@ -12,7 +12,7 @@ const SAVE_DELAY_MS = 500;
 
 export class PageSession {
   readonly doc: PageDoc;
-  /** Made by a newer pcnotes (the page or its course): shown, never saved. */
+  /** Made by a newer Vellum (the page or its course): shown, never saved. */
   readonly readonly: boolean;
   #autosaver: Autosaver;
   #error: string | null = null;

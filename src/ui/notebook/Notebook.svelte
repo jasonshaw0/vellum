@@ -33,10 +33,10 @@
   /** What a pen gesture does: the active tool, or panning the view while Alt is held. */
   type Gesture = Tool | "pan";
   const KEYS = {
-    pen: "pcnotes.notebook.pen",
-    mode: "pcnotes.view.mode",
-    pageZoom: "pcnotes.view.pageZoom",
-    box: (id: string) => `pcnotes.view.box.${id}`,
+    pen: "vellum.notebook.pen",
+    mode: "vellum.view.mode",
+    pageZoom: "vellum.view.pageZoom",
+    box: (id: string) => `vellum.view.box.${id}`,
   };
 
   interface Props {
@@ -499,7 +499,7 @@
       }
     };
     const onCancel = () => (tap = null);
-    // A read-only page (made by a newer pcnotes) can be panned but not written on.
+    // A read-only page (made by a newer Vellum) can be panned but not written on.
     const accept = (cx: number, cy: number) => (!readonly || panHeld) && inRect(writingArea, { x: cx, y: cy });
     // Registered before the capture so Alt is known when the gesture starts.
     el.addEventListener("pointerdown", onDown);

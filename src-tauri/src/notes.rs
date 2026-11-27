@@ -76,9 +76,12 @@ fn config_file(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(d.join("config.json"))
 }
 
-/// Reads the remembered notes folder from the app's config file.
+/// Reads the remembered notes folder from the app's config file, falling back to the
+/// config left by the app when it was called pcnotes (it is rewritten under the new name on the next pick).
 pub fn load_config(app: &AppHandle) -> Option<PathBuf> {
-    let text = fs::read_to_string(config_file(app).ok()?).ok()?;
+    let cfg = config_file(app).ok()?;
+    let legacy = cfg.parent()?.parent()?.join("com.pcnotes.app").join("config.json");
+    let text = fs::read_to_string(&cfg).or_else(|_| fs::read_to_string(legacy)).ok()?;
     let v: serde_json::Value = serde_json::from_str(&text).ok()?;
     v.get("notesDir")?.as_str().map(PathBuf::from)
 }
@@ -95,7 +98,7 @@ pub fn notes_dir_set(app: AppHandle, dir: State<NotesDir>, path: String) -> Resu
         return Err("other: the notes folder must be an absolute path".into());
     }
     fs::create_dir_all(&p).map_err(err)?;
-    let probe = p.join(".pcnotes-probe");
+    let probe = p.join(".vellum-probe");
     write_atomic(&probe, "ok").map_err(err)?;
     let _ = fs::remove_file(&probe);
     let cfg = config_file(&app)?;
@@ -183,7 +186,7 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("pcnotes-test-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("vellum-test-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d

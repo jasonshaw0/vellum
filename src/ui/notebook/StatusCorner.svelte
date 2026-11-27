@@ -14,7 +14,7 @@
 {#if show || error || readonly}
   <div class="status">
     {#if show}<span class="title">{title}</span>{/if}
-    {#if readonly}<span class="readonly">Read-only: made by a newer pcnotes</span>{/if}
+    {#if readonly}<span class="readonly">Read-only: made by a newer Vellum</span>{/if}
     {#if error}<span class="unsaved">Not saved: {error}</span>{/if}
   </div>
 {/if}

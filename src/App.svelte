@@ -19,7 +19,7 @@
   import { load, save } from "./ui/storage";
 
   const host = createFolderHost();
-  const lastPageKey = (folder: string) => `pcnotes.lastPage.${folder}`;
+  const lastPageKey = (folder: string) => `vellum.lastPage.${folder}`;
   const FILE_SAVE_DELAY_MS = 300;
   /** How long closing waits for saves before asking what to do. */
   const CLOSE_WAIT_MS = 5000;
@@ -106,7 +106,7 @@
     }
     const kind = classifyFolder(names);
     if (kind === "other") {
-      return { ok: false, reason: `${path} already has other files in it, so pcnotes won't mix its own in.`, offer: host.join(path, "pcnotes") };
+      return { ok: false, reason: `${path} already has other files in it, so Vellum won't mix its own in.`, offer: host.join(path, "Vellum") };
     }
     try {
       closeFolder();
@@ -143,7 +143,7 @@
       return { ok: true };
     } catch (e) {
       closeFolder();
-      if (e instanceof NewerFormatError) return { ok: false, reason: `${path} was made by a newer pcnotes. Update pcnotes to open it.`, offer: null };
+      if (e instanceof NewerFormatError) return { ok: false, reason: `${path} was made by a newer Vellum. Update Vellum to open it.`, offer: null };
       return { ok: false, reason: `Couldn't open ${path}: ${errorReason(e)}.`, offer: null };
     }
   }
@@ -202,10 +202,10 @@
       return;
     }
     if (classifyFolder(names) === "other") {
-      const sub = host.join(p, "pcnotes");
+      const sub = host.join(p, "Vellum");
       dialog = {
         title: "That folder has other files",
-        message: `pcnotes keeps its files to itself. Use a new folder ${sub} instead?`,
+        message: `Vellum keeps its files to itself. Use a new folder ${sub} instead?`,
         buttons: [
           { label: "Cancel", onclick: () => (dialog = null) },
           {

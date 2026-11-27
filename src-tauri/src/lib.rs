@@ -22,5 +22,5 @@ pub fn run() {
             notes::notes_move,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running pcnotes");
+        .expect("error while running Vellum");
 }

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "pcnotes",
+  "productName": "Vellum",
   "version": "0.1.0",
-  "identifier": "com.pcnotes.app",
+  "identifier": "com.vellum.app",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -10,7 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "pcnotes", "width": 1280, "height": 800 }],
+    "windows": [{ "title": "Vellum", "width": 1280, "height": 800 }],
     "security": { "csp": null }
   },
   "bundle": {

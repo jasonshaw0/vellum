@@ -2,7 +2,7 @@
   // First run, or the notes folder can't be opened: nothing is written until a folder is chosen.
   interface Props {
     reason: string | null;
-    /** A pcnotes subfolder to use instead, when the chosen folder has other files. */
+    /** A Vellum subfolder to use instead, when the chosen folder has other files. */
     offerSubfolder: string | null;
     busy: boolean;
     onchoose(): void;
@@ -13,12 +13,12 @@
 
 <div class="welcome">
   <div class="card">
-    <h1>pcnotes</h1>
+    <h1>Vellum</h1>
     {#if reason}
       <p class="reason">{reason}</p>
     {:else}
       <p>Pick a folder for your notes. Every course, page, pen and setting is saved there, so backing up that folder backs up everything.</p>
-      <p class="hint">A new folder such as <code>Documents\pcnotes</code> works well.</p>
+      <p class="hint">A new folder such as <code>Documents\Vellum</code> works well.</p>
     {/if}
     <div class="buttons">
       {#if offerSubfolder}

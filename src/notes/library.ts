@@ -1,5 +1,5 @@
 // Courses and their pages, kept in the notes folder:
-//   pcnotes.json                      { version, courses: [id...] }   (course order)
+//   vellum.json                      { version, courses: [id...] }   (course order)
 //   courses/<id>/course.json          { version, name, pages: [{ id, title, created }] }
 //   courses/<id>/pages/<pageId>.json  the page's strokes
 // Loading heals what an interrupted operation can leave behind, so no page is ever lost:
@@ -7,7 +7,7 @@
 // orders its writes so that a crash between any two of them leaves a healable state.
 import { localDateKey } from "../doc/date";
 import { serializePage } from "../doc/serialize";
-import { COURSES, ROOT, courseDir, courseFile, newId, pageFile, pagesDir, trashName } from "./paths";
+import { COURSES, LEGACY_ROOT, ROOT, courseDir, courseFile, newId, pageFile, pagesDir, trashName } from "./paths";
 import { toStoreError, type NotesStore } from "./store";
 
 export interface PageEntry {
@@ -23,17 +23,17 @@ export interface Course {
   id: string;
   name: string;
   pages: PageEntry[];
-  /** Written by a newer pcnotes: shown, never changed. */
+  /** Written by a newer Vellum: shown, never changed. */
   readonly: boolean;
 }
 
 export const ROOT_VERSION = 1;
 export const COURSE_VERSION = 1;
 
-/** pcnotes.json was written by a newer pcnotes; the folder is not opened. */
+/** vellum.json was written by a newer Vellum; the folder is not opened. */
 export class NewerFormatError extends Error {
   constructor() {
-    super("This notes folder was made by a newer pcnotes.");
+    super("This notes folder was made by a newer Vellum.");
     this.name = "NewerFormatError";
   }
 }
@@ -251,7 +251,7 @@ export class Library {
   #writable(courseId: string): Course {
     const c = this.#courses.find((x) => x.id === courseId);
     if (!c) throw new Error(`No course ${courseId}`);
-    if (c.readonly) throw new Error(`"${c.name}" was made by a newer pcnotes and cannot be changed`);
+    if (c.readonly) throw new Error(`"${c.name}" was made by a newer Vellum and cannot be changed`);
     return c;
   }
 
@@ -302,13 +302,17 @@ export class Library {
   }
 
   async #load(): Promise<void> {
+    // A folder from before the rename to Vellum: keep its course list under the new name.
+    if ((await this.store.read(ROOT)) === null && (await this.store.read(LEGACY_ROOT)) !== null) {
+      await this.store.move(LEGACY_ROOT, ROOT);
+    }
     const root = await readJson(this.store, ROOT);
     let order: string[] = [];
     if (root.kind === "ok") {
       if (version(root.value) > ROOT_VERSION) throw new NewerFormatError();
       if (Array.isArray(root.value.courses)) order = root.value.courses.filter((x): x is string => typeof x === "string");
     } else if (root.kind === "unreadable") {
-      await this.#setAside(ROOT, "pcnotes.json", "the course list");
+      await this.#setAside(ROOT, "vellum.json", "the course list");
     }
 
     const dirs = (await this.store.list(COURSES)).filter((e) => e.dir).map((e) => e.name);

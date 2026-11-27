@@ -1,5 +1,7 @@
 // Where everything lives inside the notes folder. Names are ids, never titles.
-export const ROOT = "pcnotes.json";
+export const ROOT = "vellum.json";
+/** The course list's name from when the app was called pcnotes; renamed to ROOT on load. */
+export const LEGACY_ROOT = "pcnotes.json";
 export const PENS = "pens.json";
 export const SETTINGS = "settings.json";
 export const COURSES = "courses";

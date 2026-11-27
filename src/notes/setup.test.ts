@@ -56,7 +56,7 @@ describe("setupFolder never replaces files", () => {
     const path = "courses/imported/pages/day-2026-11-25.json";
     const newer = serializePage({ id: "day-2026-11-25", strokes: [stroke("a"), stroke("b")] });
     await s.write(path, newer);
-    s.files.delete(ROOT); // the folder lost pcnotes.json, so it counts as new again
+    s.files.delete(ROOT); // the folder lost vellum.json, so it counts as new again
     await setupFolder(s, ls);
     expect(s.files.get(path)!.text).toBe(newer);
   });

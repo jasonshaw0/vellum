@@ -5,10 +5,12 @@ import { trashName } from "./paths";
 import { errorReason, StoreError } from "./store";
 
 describe("classifyFolder", () => {
-  it("tells new, pcnotes and other folders apart", () => {
+  it("tells new, Vellum and other folders apart", () => {
     expect(classifyFolder([])).toBe("new");
     expect(classifyFolder(["courses", "pens.json", "x.tmp"])).toBe("new");
-    expect(classifyFolder(["pcnotes.json", "Desktop.ini"])).toBe("pcnotes");
+    expect(classifyFolder(["vellum.json", "Desktop.ini"])).toBe("vellum");
+    expect(classifyFolder(["pcnotes.json", "courses"])).toBe("vellum");
+    expect(classifyFolder([".pcnotes-probe"])).toBe("new");
     expect(classifyFolder(["Music"])).toBe("other");
   });
 });
@@ -32,9 +34,9 @@ describe("MemoryStore", () => {
   it("lists folders and files directly inside a folder", async () => {
     const s = new MemoryStore();
     await s.write("courses/c1/course.json", "{}");
-    await s.write("pcnotes.json", "{}");
+    await s.write("vellum.json", "{}");
     const names = (await s.list("")).map((e) => `${e.name}:${e.dir}`).sort();
-    expect(names).toEqual(["courses:true", "pcnotes.json:false"]);
+    expect(names).toEqual(["courses:true", "vellum.json:false"]);
   });
 });
 

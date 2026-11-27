@@ -18,7 +18,7 @@
   }
   let { store, onstorechange, onclose, initialId }: Props = $props();
 
-  const SELECTED_KEY = "pcnotes.lab.selected";
+  const SELECTED_KEY = "vellum.lab.selected";
 
   // The store is a plain object; bump this to make Svelte re-read it.
   let version = $state(0);

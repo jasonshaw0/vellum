@@ -1,17 +1,17 @@
 // Choosing and remembering the notes folder, and telling what kind of folder a pick is.
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { createBrowserStore } from "./browserStore";
-import { ROOT } from "./paths";
+import { LEGACY_ROOT, ROOT } from "./paths";
 import { toStoreError, type NotesStore } from "./store";
 import { createTauriStore } from "./tauriStore";
 
-/** pcnotes: holds pcnotes.json. new: empty, or only leftovers of an unfinished setup. other: unrelated files. */
-export type FolderKind = "pcnotes" | "new" | "other";
+/** vellum: holds vellum.json (or pcnotes.json from before the rename). new: empty, or only leftovers of an unfinished setup. other: unrelated files. */
+export type FolderKind = "vellum" | "new" | "other";
 
-const LEFTOVERS = new Set(["courses", "trash", "pens.json", "settings.json", ".pcnotes-probe"]);
+const LEFTOVERS = new Set(["courses", "trash", "pens.json", "settings.json", ".vellum-probe", ".pcnotes-probe"]);
 
 export function classifyFolder(names: string[]): FolderKind {
-  if (names.includes(ROOT)) return "pcnotes";
+  if (names.includes(ROOT) || names.includes(LEGACY_ROOT)) return "vellum";
   return names.every((n) => LEFTOVERS.has(n) || n.endsWith(".tmp")) ? "new" : "other";
 }
 
@@ -59,16 +59,16 @@ function tauriHost(): FolderHost {
 
 /** Dev only: one fixed "folder" inside localStorage. */
 function browserHost(): FolderHost {
-  const FOLDER_KEY = "pcnotes.dev.folder";
+  const FOLDER_KEY = "vellum.dev.folder";
   let folder = localStorage.getItem(FOLDER_KEY);
-  const prefix = () => `pcnotes.dev.files.${folder ?? ""}/`;
+  const prefix = () => `vellum.dev.files.${folder ?? ""}/`;
   let store = createBrowserStore(prefix());
   return {
     current: async () => folder,
     choose: async () => "browser",
     async entries(path) {
       const names = new Set<string>();
-      const pre = `pcnotes.dev.files.${path}/`;
+      const pre = `vellum.dev.files.${path}/`;
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
         if (k?.startsWith(pre) && !k.includes("\u0000")) names.add(k.slice(pre.length).split("/")[0]!);

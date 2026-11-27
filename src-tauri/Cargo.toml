@@ -1,11 +1,11 @@
 [package]
-name = "pcnotes"
+name = "vellum"
 version = "0.1.0"
 description = "Handwritten notes app for a screenless pen tablet"
 edition = "2021"
 
 [lib]
-name = "pcnotes_lib"
+name = "vellum_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

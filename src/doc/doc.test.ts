@@ -131,7 +131,7 @@ describe("serialization", () => {
     expect(r.kind === "ok" && r.page.id).toBe("day-2026-11-25");
   });
 
-  it("marks pages from a newer pcnotes", () => {
+  it("marks pages from a newer Vellum", () => {
     expect(readPage(JSON.stringify({ version: 3, strokes: [] }), "p").kind).toBe("newer");
   });
 });
