@@ -41,7 +41,9 @@
   let below: HTMLCanvasElement | undefined = $state();
   let above: HTMLCanvasElement | undefined = $state();
 
-  function fit(c: HTMLCanvasElement, fast: boolean): CanvasRenderingContext2D {
+  // Plain 2D contexts: a "desynchronized" (low-latency) canvas can be shown as an opaque
+  // layer by WebView2, which turned the strip black and hid the ink beneath it.
+  function fit(c: HTMLCanvasElement): CanvasRenderingContext2D {
     const dpr = window.devicePixelRatio || 1;
     const w = Math.max(1, Math.round(view.rect.w * dpr));
     const h = Math.max(1, Math.round(view.rect.h * dpr));
@@ -49,7 +51,7 @@
       c.width = w;
       c.height = h;
     }
-    const ctx = c.getContext("2d", fast ? { desynchronized: true } : undefined)!;
+    const ctx = c.getContext("2d")!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, w, h);
     const k = dpr * view.scale;
@@ -64,7 +66,7 @@
 
   function drawBelow() {
     if (!below) return;
-    const ctx = fit(below, false);
+    const ctx = fit(below);
     const v = visible();
     paintSheet(ctx, sheet, v, { ...paint, scale: view.scale });
     // Ink stays on its sheet: clip to it, so a stroke that runs off the bottom is cut at the edge.
@@ -82,7 +84,7 @@
 
   function drawAbove() {
     if (!above) return;
-    const ctx = fit(above, true);
+    const ctx = fit(above);
     // A highlighter shows see-through while drawn; once down it sits under the ink.
     if (live) paintPrepared(ctx, live, paint.theme, live.pen.layer === "under" ? 0.55 : 1);
     if (selection) {

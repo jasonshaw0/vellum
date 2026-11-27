@@ -5,9 +5,8 @@
 
 <script lang="ts">
   // The leather tool case on the left: the seven tools lying in a pocket with their tips
-  // towards the page. The tool in hand slides out over a lit band, with its width and ink on
-  // the leather beside it; pressing it again opens the Pen Lab. Below: the width stepper and
-  // the ink palette.
+  // towards the page. The tool in hand slides out over a lit band; pressing it again opens
+  // the Pen Lab. Below: the width stepper (showing the width in millimetres) and the inks.
   import { CASE_INKS, inkCss, inkLabel, type InkRef } from "../../ink/inks";
   import { WIDTH_MM } from "../../settings/defaults";
   import type { ToolKind, ToolSettings, WritingKind } from "../../settings/types";
@@ -53,7 +52,6 @@
     if (!target || !range) return;
     onwidth(Math.round((width + dir * range.step) * 100) / 100);
   };
-  const previewW = $derived(Math.max(1.2, Math.min(10, width * 3.2)));
 </script>
 
 <aside class="case" aria-label="Tools">
@@ -78,27 +76,14 @@
       </li>
     {/each}
   </ol>
-  <!-- The flap over the pens' ends; the tool in hand has its width and ink stamped on it. -->
-  <div class="lip" aria-hidden="true">
-    {#if target}
-      <span class="stamp" style:top="{10 + ROW * row}px">
-        <b class="tabular">{fmt(width)}</b>
-        {#if ink}<i style:background={inkCss(ink)}></i>{/if}
-      </span>
-    {/if}
-  </div>
+  <!-- The flap over the pens' ends. -->
+  <div class="lip" aria-hidden="true"></div>
 
   <hr style:top="352px" />
   <div class="stepper" role="group" aria-label="Stroke width" class:off={!target}>
     <button type="button" aria-label="Thicker" title="Thicker" disabled={!range || width >= range.max} onclick={() => step(1)}><Icon name="plus" size={14} /></button>
-    <output title={target ? `${fmt(width)} mm` : ""} aria-label={target ? `Width ${fmt(width)} mm` : "No width"}>
-      <svg viewBox="0 0 46 28" aria-hidden="true">
-        {#if target === "eraser"}
-          <circle cx="23" cy="14" r={Math.max(2.5, Math.min(11, width / 1.6))} fill="none" stroke="var(--ui-muted)" stroke-width="1.5" />
-        {:else}
-          <path d="M5 19c4-1.5 5.5-10 10-10s5 10 9.5 10 6.5-11 11-11c3 0 4 3 5 4.5" fill="none" stroke={ink ? inkCss(ink) : "var(--ui-muted)"} stroke-width={previewW} stroke-linecap="round" stroke-linejoin="round" />
-        {/if}
-      </svg>
+    <output aria-label={target ? `Width ${fmt(width)} millimetres` : "No width"}>
+      {#if target}<b class="tabular">{fmt(width)}</b><small>mm</small>{:else}<small>–</small>{/if}
     </output>
     <button type="button" aria-label="Thinner" title="Thinner" disabled={!range || width <= range.min} onclick={() => step(-1)}><Icon name="minus" size={14} /></button>
   </div>
@@ -222,26 +207,6 @@
     bottom: 10px;
     border-left: 1px dashed var(--stitch);
   }
-  .stamp {
-    position: absolute;
-    left: 2px;
-    width: 21px;
-    display: grid;
-    justify-items: center;
-    gap: 3px;
-    transition: top 0.2s cubic-bezier(0.2, 0.7, 0.2, 1);
-  }
-  .stamp b {
-    font: 600 11px/13px var(--font-ui);
-    letter-spacing: -0.02em;
-    color: var(--leather-ink);
-  }
-  .stamp i {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    box-shadow: 0 0 0 1.5px var(--leather);
-  }
   hr {
     position: absolute;
     left: 12px;
@@ -283,13 +248,20 @@
   .stepper output {
     display: grid;
     place-items: center;
+    align-content: center;
+    gap: 0;
     border-radius: 6px;
     background: var(--paper);
+    color: var(--ui-ink);
   }
-  .stepper svg {
-    width: 46px;
-    height: 28px;
-    overflow: visible;
+  .stepper output b {
+    font: 600 16px/18px var(--font-ui);
+    letter-spacing: -0.01em;
+  }
+  .stepper output small {
+    font: 500 9px/10px var(--font-ui);
+    letter-spacing: 0.08em;
+    color: var(--ui-muted);
   }
   .off {
     opacity: 0.45;

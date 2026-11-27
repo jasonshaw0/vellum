@@ -1,6 +1,6 @@
 <script lang="ts">
   // The app header, sitting straight on the desk: wordmark and breadcrumb (with the note's
-  // menu), save status, the writing strip and Focus toggles, undo/redo, Library and Settings, window controls.
+  // menu), save status, the writing strip and Focus toggles, Library and Settings, window controls.
   // Its empty space drags the window.
   import WindowControls from "../app/WindowControls.svelte";
   import { dragFromBar } from "../app/window";
@@ -16,13 +16,9 @@
     saveState: "saved" | "saving" | "error";
     savedAt: string;
     saveError: string | null;
-    canUndo: boolean;
-    canRedo: boolean;
     readonly: boolean;
     onstrip(on: boolean): void;
     onfocus(): void;
-    onundo(): void;
-    onredo(): void;
     onlibrary(): void;
     onsettings(): void;
     onnotemenu(el: HTMLElement): void;
@@ -44,14 +40,11 @@
   </div>
   <div class="right">
     <SaveStatus state={p.saveState} time={p.savedAt} error={p.saveError ?? undefined} />
-    <IconButton icon="strip" label="Writing strip (M)" pressed={p.strip} onclick={() => p.onstrip(!p.strip)} size={36} />
-    <IconButton icon="expand" label="Focus (F)" onclick={p.onfocus} size={36} />
+    <IconButton icon="strip" label="Writing strip (M)" pressed={p.strip} onclick={() => p.onstrip(!p.strip)} size={32} />
+    <IconButton icon="expand" label="Focus (F)" onclick={p.onfocus} size={32} />
     <span class="vl-divider-v" aria-hidden="true"></span>
-    <IconButton icon="undo" label="Undo" disabled={!p.canUndo} onclick={p.onundo} size={36} />
-    <IconButton icon="redo" label="Redo" disabled={!p.canRedo} onclick={p.onredo} size={36} />
-    <span class="vl-divider-v" aria-hidden="true"></span>
-    <IconButton icon="grid" label="Library" onclick={p.onlibrary} size={36} />
-    <IconButton icon="sliders" label="Settings" onclick={p.onsettings} size={36} />
+    <IconButton icon="grid" label="Library" onclick={p.onlibrary} size={32} />
+    <IconButton icon="sliders" label="Settings" onclick={p.onsettings} size={32} />
     <WindowControls />
   </div>
 </header>

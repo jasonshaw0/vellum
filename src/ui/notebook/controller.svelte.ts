@@ -22,7 +22,6 @@ import {
   atLastLine,
   atLineEnd,
   BASELINE,
-  boxAtTap,
   createBox,
   lineOf,
   moveBox,
@@ -35,8 +34,10 @@ import {
   type ZoomBox,
 } from "../../view/zoomBox";
 
-/** What a pen gesture does: the tool in hand, or panning while the pan key is held. */
-export type Gesture = ToolKind | "pan";
+/** What a pen gesture does: the tool in hand, panning (pan key held), or dragging the strip's frame. */
+export type Gesture = ToolKind | "pan" | "box";
+/** Where a gesture started: the strip, the page, or the handle of the strip's frame on the page. */
+type Target = "strip" | "page" | "box";
 
 export interface ControllerDeps {
   doc: PageDoc;
@@ -80,9 +81,7 @@ export class NotebookController {
   /** The sheet in view (0-based). */
   sheet = $state(0);
   box: ZoomBox = $state.raw({ x: 0, y: 0, w: 1, h: 1, lines: 1.6 });
-  /** Strip and whole page: page scroll, in note coordinates. */
-  scrollY = $state(0);
-  /** Whole page and focus: free zoom and pan. */
+  /** The page view: zoom (1 = the sheet fits the page area's width) and the page point at its top-left. */
   cam: PageCam = $state.raw({ zoom: 1, x: 0, y: 0 });
   /** Focus: the dock is out. */
   dockOpen = $state(true);
@@ -96,13 +95,17 @@ export class NotebookController {
   erasing: Set<string> = $state.raw(new Set());
   drag: { start: Vec; dx: number; dy: number } | null = $state.raw(null);
   panHeld = $state(false);
-  pan: { screen: Vec; scale: number; box: ZoomBox; cam: PageCam; scrollY: number } | null = $state.raw(null);
+  pan: { screen: Vec; scale: number; box: ZoomBox; cam: PageCam } | null = $state.raw(null);
+  /** Dragging the strip's frame by its handle on the page. */
+  boxDrag: { start: Vec; box: ZoomBox } | null = $state.raw(null);
   /** The writing tool last in hand (eraser and lasso toggles return to it). */
   lastWriting: WritingKind = $state("fountain");
   /** With a selection, picking a pen chooses what Apply uses instead of switching tools. */
   applyKind: WritingKind | null = $state(null);
 
   #current: { raw: RawSample[]; pen: PenPreset; seed: number } | null = null;
+  /** Set by accept() at pen-down: which view the gesture maps through. */
+  #target: Target = "page";
   #eraserPath: Vec[] = [];
   /** Box environment the box was last sized for. */
   #sizedFor: BoxEnv | null = null;
@@ -126,7 +129,7 @@ export class NotebookController {
     this.cam = { zoom: Number(d.storage.load(STORAGE.pageZoom)) || 1, x: 0, y: 0 };
     this.#loadBox();
     this.input = gestureView(() => this.inputView);
-    this.router = gestureRouter<Gesture>(() => (this.panHeld ? "pan" : this.tool), {
+    this.router = gestureRouter<Gesture>(() => (this.panHeld ? "pan" : this.#target === "box" ? "box" : this.tool), {
       start: (t, s) => this.#start(t, s),
       move: (t, s, p) => this.#move(t, s, p),
       end: (t) => this.#end(t),
@@ -169,18 +172,23 @@ export class NotebookController {
   get line(): number {
     return lineOf(this.box, this.pitch, this.bounds.ruleTop);
   }
-  /** The page on screen: fitted to the page area while the strip is out, freely zoomed otherwise. */
+  /** The page on screen, zoomed and panned freely; with the strip out it follows the strip's frame. */
   get pageT(): ViewTransform {
-    const area = this.layout.pageArea;
-    if (this.strip) return { rect: area, origin: { x: 0, y: this.scrollY }, scale: area.w / PAGE_WIDTH };
-    return camView(area, this.cam);
+    return camView(this.layout.pageArea, this.cam);
   }
   get stripT(): ViewTransform {
     return stripView(this.stripRect, this.box);
   }
-  /** Where pen input lands. */
+  /** Where pen input lands: the strip when the gesture started in it, otherwise the page. */
   get inputView(): ViewTransform {
-    return this.strip ? this.stripT : this.pageT;
+    return this.strip && this.#target === "strip" ? this.stripT : this.pageT;
+  }
+  /** The handle on the strip's frame (bottom-right of the frame on the page), in screen pixels. */
+  get boxHandle(): Rect | null {
+    if (!this.strip) return null;
+    const p = pageToScreen(this.pageT, { x: this.box.x + this.box.w, y: this.box.y + this.box.h });
+    const r = { x: p.x - 52, y: p.y - 12, w: 56, h: 24 };
+    return inRect(this.layout.pageArea, { x: r.x + r.w / 2, y: r.y + r.h / 2 }) ? r : null;
   }
   /** The current sheet's rect on screen (whole page and focus write only on it). */
   get sheetRect(): Rect {
@@ -190,18 +198,25 @@ export class NotebookController {
     const x = Math.max(a.x, tl.x), y = Math.max(a.y, tl.y);
     return { x, y, w: Math.max(0, Math.min(a.x + a.w, br.x) - x), h: Math.max(0, Math.min(a.y + a.h, br.y) - y) };
   }
-  /** Where a stroke may start. */
-  get writingArea(): Rect {
-    return this.strip ? this.stripRect : this.sheetRect;
+  /** Where a stroke may start: the sheet, and the strip when it is out. */
+  #writable(p: Vec): Target | null {
+    if (this.strip && inRect(this.stripRect, p)) return "strip";
+    if (this.boxHandle && inRect(this.boxHandle, p)) return "box";
+    return inRect(this.sheetRect, p) ? "page" : null;
   }
   get penWriting(): boolean {
-    return this.inGesture || (this.hoverScreen !== null && inRect(this.writingArea, this.hoverScreen));
+    return this.inGesture || (this.hoverScreen !== null && this.#writable(this.hoverScreen) !== null);
+  }
+  /** The pen is over the strip frame's handle (the screen shows a grab cursor). */
+  get overHandle(): boolean {
+    return !this.inGesture && this.hoverScreen !== null && this.#writable(this.hoverScreen) === "box";
   }
   /** The hover point in page units, through the view the pen is over. */
   get hover(): Vec | null {
     const h = this.hoverScreen;
     if (!h) return null;
-    return screenToPage(this.penWriting ? this.inputView : this.pageT, h);
+    if (this.inGesture) return screenToPage(this.inputView, h);
+    return screenToPage(this.strip && inRect(this.stripRect, h) ? this.stripT : this.pageT, h);
   }
 
   prepared: PreparedStroke[] = $derived.by(() => {
@@ -312,17 +327,15 @@ export class NotebookController {
     }
     this.sheet = i;
     const b = this.bounds;
-    this.#setBox(onLine(this.box, 1, 0, this.env));
-    this.scrollY = b.top;
     this.cam = { ...this.cam, y: b.top };
+    this.#setBox(onLine(this.box, 1, 0, this.env));
     this.#clampView();
     return true;
   }
 
   /** Page map: scrolls the current sheet so `y` (note units) is at the top of the view. */
   scrollTo(y: number): void {
-    if (this.strip) this.scrollY = y;
-    else this.cam = { ...this.cam, y };
+    this.cam = { ...this.cam, y };
     this.#clampView();
   }
 
@@ -352,7 +365,6 @@ export class NotebookController {
     }
     this.#sizedFor = this.env;
     this.box = b;
-    this.scrollY = this.bounds.top;
     this.cam = { ...this.cam, y: this.bounds.top };
     this.#followBox(true);
   }
@@ -363,14 +375,21 @@ export class NotebookController {
     this.#followBox(false);
   }
 
-  /** With the strip out, the page scrolls only when the box's frame would leave the page area. */
+  /** While the frame is dragged on the page, the page stays still under the pen. */
+  #setBoxQuiet(b: ZoomBox): void {
+    this.box = b;
+  }
+
+  /** With the strip out, the page moves only when the strip's frame would leave the view. */
   #followBox(force: boolean): void {
     if (!this.strip) return;
-    const area = this.layout.pageArea;
-    const scale = area.w / PAGE_WIDTH;
-    const visible = area.h / scale;
+    const v = camView(this.layout.pageArea, this.cam);
+    const visW = v.rect.w / v.scale, visH = v.rect.h / v.scale;
     const b = this.box;
-    if (force || b.y < this.scrollY || b.y + b.h > this.scrollY + visible) this.scrollY = b.y - visible / 3;
+    let { x, y } = this.cam;
+    if (force || b.y < y || b.y + b.h > y + visH) y = b.y - visH / 3;
+    if (b.x < x || b.x + b.w > x + visW) x = b.w > visW ? b.x : Math.min(b.x, Math.max(x, b.x + b.w - visW));
+    this.cam = { ...this.cam, x, y };
     this.#clampView();
   }
 
@@ -378,12 +397,6 @@ export class NotebookController {
   #clampView(): void {
     const b = this.bounds;
     const area = this.layout.pageArea;
-    if (this.strip) {
-      const visible = area.h / (area.w / PAGE_WIDTH);
-      const max = Number.isFinite(b.bottom) ? Math.max(b.top, b.bottom - visible) : Infinity;
-      this.scrollY = Math.min(max, Math.max(b.top, this.scrollY));
-      return;
-    }
     const zoom = Math.min(MAX_PAGE_ZOOM, Math.max(MIN_PAGE_ZOOM, this.cam.zoom));
     const scale = (area.w / PAGE_WIDTH) * zoom;
     const visW = area.w / scale, visH = area.h / scale;
@@ -456,9 +469,12 @@ export class NotebookController {
     return screenToPage(this.input.view(), { x: cx, y: cy });
   }
 
-  /** May a pen-down at this screen point start a gesture? */
+  /** May a pen-down at this screen point start a gesture? Also notes where it lands. */
   accept(cx: number, cy: number): boolean {
-    return (!this.readonly || this.panHeld) && inRect(this.writingArea, { x: cx, y: cy });
+    const t = this.#writable({ x: cx, y: cy });
+    if (!t || (this.readonly && !this.panHeld && t !== "box")) return false;
+    this.#target = t;
+    return true;
   }
 
   #start(t: Gesture, s: RawSample): void {
@@ -466,7 +482,9 @@ export class NotebookController {
     this.inGesture = true;
     if (t === "pan") {
       const v = this.input.view();
-      this.pan = { screen: pageToScreen(v, s), scale: v.scale, box: this.box, cam: this.cam, scrollY: this.scrollY };
+      this.pan = { screen: pageToScreen(v, s), scale: v.scale, box: this.box, cam: this.cam };
+    } else if (t === "box") {
+      this.boxDrag = { start: s, box: this.box };
     } else if (isWriting(t)) {
       this.#current = { raw: [s], pen: this.penFor(t), seed: this.doc.strokes.length + 1 };
       this.live = this.#prepare(this.#current, false);
@@ -485,13 +503,16 @@ export class NotebookController {
   #move(t: Gesture, samples: RawSample[], predicted: RawSample[]): void {
     const last = samples[samples.length - 1];
     if (!last) return;
-    if (t === "pan") {
+    if (t === "box") {
+      const d = this.boxDrag;
+      if (d) this.#setBoxQuiet(moveBox(d.box, last.x - d.start.x, last.y - d.start.y, this.env));
+    } else if (t === "pan") {
       const p = this.pan;
       if (!p) return;
       const sp = pageToScreen(this.input.view(), last);
       const dx = (sp.x - p.screen.x) / p.scale;
       const dy = (sp.y - p.screen.y) / p.scale;
-      if (this.strip) this.#setBox(moveBox(p.box, -dx, -dy, this.env));
+      if (this.strip && this.#target === "strip") this.#setBox(moveBox(p.box, -dx, -dy, this.env));
       else this.#setCam({ ...p.cam, x: p.cam.x - dx, y: p.cam.y - dy });
     } else if (isWriting(t)) {
       const c = this.#current;
@@ -519,6 +540,11 @@ export class NotebookController {
       this.pan = null;
       return;
     }
+    if (t === "box") {
+      this.boxDrag = null;
+      this.#setBox(this.box);
+      return;
+    }
     if (isWriting(t)) return this.#commit();
     if (t === "eraser") {
       if (this.erasing.size) {
@@ -544,7 +570,8 @@ export class NotebookController {
     if (!c) return;
     this.doc.add({ id: crypto.randomUUID(), raw: c.raw, pen: c.pen, seed: c.seed });
     this.#changed();
-    if (!this.strip) return;
+    // Only writing in the strip moves the strip along; writing on the page leaves it be.
+    if (!this.strip || this.#target !== "strip") return;
     const w = this.settings.writing;
     if (shouldAdvance(this.box, c.raw[c.raw.length - 1]!, { zone: w.advanceZone, onLift: w.advanceOnLift })) this.#advance();
   }
@@ -561,12 +588,6 @@ export class NotebookController {
   #newLine(): void {
     if (atLastLine(this.box, this.env)) this.goToSheet(this.sheet + 1);
     else this.#setBox(newLine(this.box, this.env));
-  }
-
-  /** A pen tap on the page (strip out) moves the box there. */
-  tapPage(screen: Vec): void {
-    if (!this.strip || !inRect(this.sheetRect, screen)) return;
-    this.#setBox(boxAtTap(this.box, screenToPage(this.pageT, screen), this.env));
   }
 
   // ---------- keys and wheel ----------
@@ -669,22 +690,23 @@ export class NotebookController {
   }
 
   wheel(e: { ctrlKey: boolean; shiftKey: boolean; deltaX: number; deltaY: number; deltaMode: number; clientX: number; clientY: number }): void {
+    // A touchpad pinch arrives as Ctrl+wheel: it zooms whatever is under the fingers.
     const factor = e.ctrlKey ? wheelZoomFactor(e.deltaY, e.deltaMode) : 1;
-    if (!this.strip) {
-      const area = this.layout.pageArea;
-      if (e.ctrlKey) this.#setCam(zoomAt(area, this.cam, factor, { x: e.clientX, y: e.clientY }));
-      else {
-        const px = e.deltaMode === 0 ? 1 : 40;
-        // Shift turns a mouse wheel sideways; a touchpad sends deltaX itself.
-        const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
-        const dy = e.shiftKey && !e.deltaX ? 0 : e.deltaY;
-        this.#setCam(panBy(area, this.cam, dx * px, dy * px));
-      }
-    } else if (e.ctrlKey) this.setZoomLines(this.box.lines / factor);
-    else if (inRect(this.layout.pageArea, { x: e.clientX, y: e.clientY })) {
-      // Over the page: scroll the sheet; over the strip: move the box a line.
-      this.scrollY += (e.deltaMode === 0 ? e.deltaY : e.deltaY * 40) / this.pageT.scale;
-      this.#clampView();
-    } else this.#setBox(moveBox(this.box, 0, Math.sign(e.deltaY) * this.pitch, this.env));
+    const overStrip = this.strip && inRect(this.stripRect, { x: e.clientX, y: e.clientY });
+    if (overStrip) {
+      // Over the strip: pinch changes its magnification; scrolling moves it a line.
+      if (e.ctrlKey) this.setZoomLines(this.box.lines / factor);
+      else this.#setBox(moveBox(this.box, 0, Math.sign(e.deltaY) * this.pitch, this.env));
+      return;
+    }
+    const area = this.layout.pageArea;
+    if (e.ctrlKey) this.#setCam(zoomAt(area, this.cam, factor, { x: e.clientX, y: e.clientY }));
+    else {
+      const px = e.deltaMode === 0 ? 1 : 40;
+      // Shift turns a mouse wheel sideways; a touchpad sends deltaX itself.
+      const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
+      const dy = e.shiftKey && !e.deltaX ? 0 : e.deltaY;
+      this.#setCam(panBy(area, this.cam, dx * px, dy * px));
+    }
   }
 }

@@ -55,6 +55,8 @@ function setup(opts: { readonly?: boolean; strokes?: Stroke[]; size?: "a4" | "in
 /** A pen stroke through the strip, in screen pixels. */
 function penStroke(c: NotebookController, pts: [number, number][]) {
   const s = (x: number, y: number, t: number): RawSample => ({ ...c.toPage(x, y), p: 0.5, t });
+  // As the pen capture does: ask first (which also picks the view the gesture maps through).
+  if (!c.accept(pts[0]![0], pts[0]![1])) return;
   c.router.onStart(s(pts[0]![0], pts[0]![1], 0));
   c.router.onMove(pts.slice(1).map(([x, y], i) => s(x, y, (i + 1) * 8)), []);
   c.router.onEnd();
@@ -80,10 +82,29 @@ describe("NotebookController", () => {
     expect(t.doc.strokes).toHaveLength(1);
   });
 
+  it("with the strip out, still writes on the page without moving the strip", () => {
+    const box = t.c.box;
+    const a = t.c.sheetRect;
+    penStroke(t.c, [[a.x + a.w - 200, a.y + 300], [a.x + a.w - 150, a.y + 320]]);
+    expect(t.doc.strokes).toHaveLength(1);
+    expect(t.c.box).toEqual(box);
+    // It landed where the pen was on the page, not magnified through the strip.
+    expect(t.doc.strokes[0]!.raw[0]!.x).toBeGreaterThan(t.c.box.x + t.c.box.w);
+  });
+
+  it("drags the strip's frame by its handle on the page", () => {
+    const h = t.c.boxHandle!;
+    const y0 = t.c.box.y;
+    penStroke(t.c, [[h.x + h.w / 2, h.y + h.h / 2], [h.x + h.w / 2, h.y + h.h / 2 + 120]]);
+    expect(t.c.box.y).toBeGreaterThan(y0);
+    expect(t.doc.strokes).toHaveLength(0);
+  });
+
   it("only starts strokes in the writing area", () => {
     const r = t.c.stripRect;
     expect(t.c.accept(r.x + 10, r.y + 10)).toBe(true);
-    expect(t.c.accept(r.x + 10, r.y - 40)).toBe(false);
+    expect(t.c.accept(r.x + 10, r.y - 4)).toBe(false);
+    expect(t.c.accept(2, 2)).toBe(false);
   });
 
   it("advances when a stroke ends in the zone at the right of the box", () => {
@@ -136,6 +157,7 @@ describe("NotebookController", () => {
 
   it("keeps the input view frozen while the box moves mid-stroke", () => {
     const [x, y] = stripPoint(t.c, 0.2, 0.6);
+    t.c.accept(x, y);
     t.c.router.onStart({ ...t.c.toPage(x, y), p: 0.5, t: 0 });
     const frozen = t.c.toPage(x, y);
     t.c.run("moveRight");
@@ -146,6 +168,7 @@ describe("NotebookController", () => {
 
   it("finishes a stroke where it started when the strip is put away", () => {
     const [x, y] = stripPoint(t.c, 0.2, 0.6);
+    t.c.accept(x, y);
     t.c.router.onStart({ ...t.c.toPage(x, y), p: 0.5, t: 0 });
     t.c.router.onMove([{ ...t.c.toPage(x + 20, y), p: 0.5, t: 8 }], []);
     t.c.run("toggleMode");

@@ -12,12 +12,12 @@
   import type { PageSession } from "../../notes/pageSession";
   import { folioDate } from "../../paper/sheetPaint";
   import type { PresetStore } from "../../pens/store";
+  import { LIMITS } from "../../settings/defaults";
   import type { ToolKind } from "../../settings/types";
   import { COLORS, FONTS } from "../../styles/tokens";
   import { isWriting, pushCustomInk, setSlotInk, setSlotWidth, TOOL_LABELS } from "../../tools/slots";
   import { mustPrevent, resolveKey } from "../../view/keys";
   import { inRect } from "../../view/layout";
-  import { isTap } from "../../view/strip";
   import { BASELINE } from "../../view/zoomBox";
   import WindowControls from "../app/WindowControls.svelte";
   import { dragFromBar } from "../app/window";
@@ -189,6 +189,16 @@
     } else dragging = { fx, fy };
   }
 
+  // ---------- the strip's height (dragging its top edge) ----------
+  let resizeFrom: number | null = null;
+  function resizeStrip(dy: number, done: boolean) {
+    resizeFrom ??= s.writing.stripHeight;
+    const [lo, hi] = LIMITS.stripHeight;
+    const h = Math.min(hi, Math.max(lo, resizeFrom - dy / ctl.vh));
+    p.settings.update((x) => (x.writing.stripHeight = Math.round(h * 1000) / 1000));
+    if (done) resizeFrom = null;
+  }
+
   // ---------- note menu ----------
   let menu: Anchor | null = $state(null);
   const menuItems: MenuItem[] = $derived([
@@ -225,37 +235,17 @@
       if (e.pointerType !== "touch") ctl.hoverScreen = { x: e.clientX, y: e.clientY };
     };
     const onLeave = () => (ctl.hoverScreen = null);
-    // A pen tap on the page above the strip moves the box there; drags there do nothing.
-    let tap: { id: number; x: number; y: number; t: number } | null = null;
-    const onDown = (e: PointerEvent) => {
-      syncPan(e);
-      tap = null;
-      const pt = { x: e.clientX, y: e.clientY };
-      if (ctl.strip && (e.pointerType === "pen" || e.pointerType === "mouse") && e.button === 0 && inRect(layout.pageArea, pt)) {
-        tap = { id: e.pointerId, ...pt, t: e.timeStamp };
-      }
-    };
-    const onUp = (e: PointerEvent) => {
-      const down = tap;
-      if (!down || e.pointerId !== down.id) return;
-      tap = null;
-      if (isTap(down, { x: e.clientX, y: e.clientY, t: e.timeStamp })) ctl.tapPage(down);
-    };
-    const onCancel = () => (tap = null);
-    el.addEventListener("pointerdown", onDown);
+    // Registered before the capture so the pan key is known when the gesture starts.
+    el.addEventListener("pointerdown", syncPan);
     el.addEventListener("pointermove", onHover);
     el.addEventListener("pointerleave", onLeave);
-    el.addEventListener("pointerup", onUp);
-    el.addEventListener("pointercancel", onCancel);
     const detach = attachPenCapture(el, (x, y) => ctl.toPage(x, y), ctl.router, (x, y) => ctl.accept(x, y));
     return () => {
       // Something opened mid-stroke: finish the stroke instead of dropping it.
       ctl.router.abort();
-      el.removeEventListener("pointerdown", onDown);
+      el.removeEventListener("pointerdown", syncPan);
       el.removeEventListener("pointermove", onHover);
       el.removeEventListener("pointerleave", onLeave);
-      el.removeEventListener("pointerup", onUp);
-      el.removeEventListener("pointercancel", onCancel);
       detach();
     };
   });
@@ -343,7 +333,7 @@
       version={ctl.docVersion}
       {paint}
       {fontsVersion}
-      live={ctl.strip ? null : ctl.live}
+      live={ctl.live}
       fade={ctl.fade}
       selection={ctl.selectionBox}
       selectionColor={C.oxblood}
@@ -358,12 +348,19 @@
   {/if}
 
   <!-- One input surface over the desk; strokes start only in the writing area. Chrome sits above it. -->
-  <div class="surface" class:writing={ctl.penWriting} class:panning={ctl.panHeld} class:grabbing={ctl.pan !== null} bind:this={surface}></div>
+  <div class="surface" class:writing={ctl.penWriting && !ctl.overHandle} class:handle={ctl.overHandle} class:moving={ctl.boxDrag !== null} class:panning={ctl.panHeld} class:grabbing={ctl.pan !== null} bind:this={surface}></div>
 
   {#if layout.strip}
     <div class="chrome see-through" style:left="{layout.strip.x}px" style:top="{layout.strip.y}px" style:width="{layout.strip.w}px" style:height="{layout.strip.h}px">
       <div class="zoomed see-through" style:zoom={k} style:width="{layout.strip.w / k}px" style:height="{layout.strip.h / k}px">
-        <WritingStrip line={ctl.line} zoom={ctl.stripZoom} onzoom={(z) => ctl.setZoomLines(ctl.box.lines * (ctl.stripZoom / z))} onadvance={() => ctl.run("advance")} {advanceKey} />
+        <WritingStrip
+          line={ctl.line}
+          zoom={ctl.stripZoom}
+          onzoom={(z) => ctl.setZoomLines(ctl.box.lines * (ctl.stripZoom / z))}
+          onadvance={() => ctl.run("advance")}
+          {advanceKey}
+          onresize={resizeStrip}
+        />
       </div>
     </div>
   {/if}
@@ -378,13 +375,9 @@
           saveState={p.saveError ? "error" : "saved"}
           savedAt={p.savedAt}
           saveError={p.saveError}
-          canUndo={ctl.canUndo}
-          canRedo={ctl.canRedo}
           readonly={ctl.readonly}
           onstrip={(on) => ctl.setStrip(on)}
           onfocus={() => ctl.setFocus(true)}
-          onundo={() => ctl.run("undo")}
-          onredo={() => ctl.run("redo")}
           onlibrary={() => ctl.run("library")}
           onsettings={() => ctl.run("settings")}
           onnotemenu={(el) => (menu = anchorOf(el))}
@@ -537,8 +530,12 @@
   .surface.writing.panning {
     cursor: grab;
   }
-  .surface.grabbing {
+  .surface.grabbing,
+  .surface.moving {
     cursor: grabbing;
+  }
+  .surface.handle {
+    cursor: grab;
   }
   .chrome {
     position: absolute;

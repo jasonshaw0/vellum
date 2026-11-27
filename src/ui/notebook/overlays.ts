@@ -114,9 +114,16 @@ export function paintPageOverlay(ctx: CanvasRenderingContext2D, v: ViewTransform
   ctx.lineWidth = 1.5 * px;
   roundRect(ctx, b.x, b.y, b.w, b.h, 6 * px);
   ctx.stroke();
+  // The handle that drags the frame (and with it what the strip shows).
   ctx.fillStyle = c.oxblood;
-  roundRect(ctx, b.x + b.w - 30 * px, b.y + b.h - 3 * px, 30 * px, 6 * px, 3 * px);
+  roundRect(ctx, b.x + b.w - 40 * px, b.y + b.h - 5 * px, 40 * px, 10 * px, 5 * px);
   ctx.fill();
+  ctx.fillStyle = c["on-oxblood"];
+  for (const dx of [-28, -20, -12]) {
+    ctx.beginPath();
+    ctx.arc(b.x + b.w + dx * px, b.y + b.h, 1.4 * px, 0, Math.PI * 2);
+    ctx.fill();
+  }
   paintNib(ctx, v, s);
   paintTools(ctx, v, s);
 }
