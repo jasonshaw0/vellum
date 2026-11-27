@@ -18,6 +18,7 @@
   // for the writing strip (a magnified view of the zoom box).
   import { paintSheet } from "../../paper/sheetPaint";
   import { paintPrepared, paintStrokes } from "../../render/prepared";
+  import { COLORS } from "../../styles/tokens";
 
   interface Props {
     view: ViewTransform;
@@ -34,7 +35,7 @@
     /** Bumped when fonts finish loading (the header is canvas text). */
     fontsVersion?: number;
   }
-  let { view, sheet, prepared, version, paint, live = null, fade = new Set(), selection = null, selectionColor = "#8c2f2b", overlay = null, fontsVersion = 0 }: Props =
+  let { view, sheet, prepared, version, paint, live = null, fade = new Set(), selection = null, selectionColor = COLORS.light.oxblood, overlay = null, fontsVersion = 0 }: Props =
     $props();
 
   let below: HTMLCanvasElement | undefined = $state();

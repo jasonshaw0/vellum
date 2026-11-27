@@ -32,20 +32,6 @@ input, textarea { user-select: text; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
-/* Old token names, kept until every screen is rebuilt on the new ones (removed in the cleanup phase). */
-:root {
-  --bg: var(--desk);
-  --panel: var(--paper);
-  --paper-ink: var(--ink-navy);
-  --paper-muted: var(--ui-muted);
-  --paper-line: var(--rule);
-  --ink: var(--ui-ink);
-  --muted: var(--ui-muted);
-  --hover: var(--paper-shade);
-  --selected: var(--oxblood-soft);
-  --accent: var(--oxblood);
-}
-
 /* Group labels in settings and panels ("WRITING", "TOOLS"). */
 .section-label {
   margin: var(--space-5) var(--space-3) var(--space-2);
