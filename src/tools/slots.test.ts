@@ -16,6 +16,7 @@ import {
   nthItem,
   pushCustomInk,
   removeItem,
+  setItemFeel,
   setItemInk,
   setItemWidth,
   stepItemWidth,
@@ -86,5 +87,23 @@ describe("the tool case", () => {
 
   it("names copies with the next free number", () => {
     expect(copyName("Fountain", ["Fountain 2"])).toBe("Fountain 3");
+  });
+});
+
+describe("feel on a tool", () => {
+  const store = createPresetStore(null);
+  const first = tools.items.find((t) => t.kind === "fountain") as PenItem;
+  it("is applied by effectivePen, which stamps engine 2", () => {
+    expect(effectivePen(first, store).engine).toBe(2);
+    const neat = effectivePen({ ...first, feel: "neat" }, store);
+    expect(neat.engine).toBe(2);
+    expect(neat.cleanup.loops).toBe(true);
+    expect(neat.ink).toBe(first.ink);
+  });
+  it("is set and cleared", () => {
+    const t = setItemFeel(tools, first.id, "steady");
+    expect((itemById(t, first.id) as PenItem).feel).toBe("steady");
+    const back = setItemFeel(t, first.id, undefined);
+    expect("feel" in (itemById(back, first.id) as PenItem)).toBe(false);
   });
 });

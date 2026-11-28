@@ -1,3 +1,4 @@
+import type { Feel } from "../pens/feel";
 import type { ShapeFill, ShapeKind } from "../doc/shapes";
 import type { PaperSize } from "../doc/sheets";
 import type { InkRef } from "../ink/inks";
@@ -47,6 +48,8 @@ export interface PenItem {
   ink: InkRef;
   /** Stroke width in millimetres. */
   mm: number;
+  /** Overrides the preset's smoothing and tidy-up (pens/feel.ts); absent: the pen's own. */
+  feel?: Feel;
 }
 
 /** The shape tool: lines, arrows, rectangles and ellipses in its own ink and width. */

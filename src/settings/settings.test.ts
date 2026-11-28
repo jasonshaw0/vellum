@@ -74,3 +74,17 @@ describe("parseSettings", () => {
     expect(s.appearance.theme).toBe("light"); // version 1 was dark by default; the app starts light now
   });
 });
+
+describe("a pen tool's feel", () => {
+  const withFeel = (feel: unknown) => {
+    const items = DEFAULT_SETTINGS.tools.items.map((t, i) => (i === 0 ? { ...t, feel } : t));
+    return parseSettings(JSON.parse(JSON.stringify({ ...DEFAULT_SETTINGS, tools: { ...DEFAULT_SETTINGS.tools, items } }))).tools.items[0] as { feel?: string };
+  };
+  it("is kept when valid", () => {
+    expect(withFeel("neat").feel).toBe("neat");
+  });
+  it("is dropped when not", () => {
+    expect("feel" in withFeel("bogus")).toBe(false);
+    expect("feel" in withFeel(3)).toBe(false);
+  });
+});

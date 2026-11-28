@@ -5,6 +5,7 @@
 import { mmToUnits } from "../engine/constants";
 import type { InkRef } from "../ink/inks";
 import { BUILTINS } from "../pens/builtins";
+import { applyFeel, type Feel } from "../pens/feel";
 import type { PresetStore } from "../pens/store";
 import type { PenPreset } from "../pens/types";
 import { ERASER_DEFAULTS, LASSO_DEFAULTS, MAX_CUSTOM_INKS, MAX_TOOLS, PEN_DEFAULTS, SHAPE_DEFAULTS, WIDTH_MM, WRITING_KINDS } from "../settings/defaults";
@@ -71,8 +72,9 @@ export function itemPreset(item: PenItem, store: PresetStore): PenPreset {
 }
 
 /** The pen a tool writes with: its preset, in the tool's ink and width. */
+/** What a pen tool writes with: its preset, feel, ink and width, on the current engine. */
 export function effectivePen(item: PenItem, store: PresetStore): PenPreset {
-  return { ...structuredClone(itemPreset(item, store)), ink: item.ink, size: mmToUnits(item.mm) };
+  return { ...applyFeel(structuredClone(itemPreset(item, store)), item.feel), ink: item.ink, size: mmToUnits(item.mm), engine: 2 };
 }
 
 /** The width a tool draws or erases with (mm); null for the lasso. */
@@ -103,6 +105,15 @@ export function stepItemWidth(tools: ToolSettings, id: string, dir: 1 | -1): Too
 
 export function setItemInk(tools: ToolSettings, id: string, ink: InkRef): ToolSettings {
   return updateItem(tools, id, (t) => (hasInk(t) ? { ...t, ink } : t));
+}
+
+/** Sets a pen tool's feel; undefined goes back to the pen's own. */
+export function setItemFeel(tools: ToolSettings, id: string, feel: Feel | undefined): ToolSettings {
+  return updateItem(tools, id, (t) => {
+    if (!isPen(t)) return t;
+    const { feel: _, ...rest } = t;
+    return feel ? { ...rest, feel } : rest;
+  });
 }
 
 export function assignPreset(tools: ToolSettings, id: string, presetId: string): ToolSettings {

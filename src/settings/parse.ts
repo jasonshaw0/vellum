@@ -2,6 +2,7 @@
 // falls back to its default on its own. Version 1 files (before the tool case) keep their
 // paper, writing, keys and theme; their pinned tools are dropped for the default case.
 // Files from before the case could be edited (seven fixed slots) keep their tools' settings.
+import { isFeel } from "../pens/feel";
 import { isPaperSize } from "../doc/sheets";
 import { clamp } from "../engine/vec";
 import { parseInk } from "../ink/inks";
@@ -78,6 +79,7 @@ function parseItem(v: unknown, fallbackId: string): ToolItem | null {
     preset: typeof o.preset === "string" && o.preset ? o.preset : d.preset,
     ink: parseInk(o.ink) ?? d.ink,
     mm: num(o.mm, d.mm, [r.min, r.max]),
+    ...(isFeel(o.feel) ? { feel: o.feel } : {}),
   };
 }
 
