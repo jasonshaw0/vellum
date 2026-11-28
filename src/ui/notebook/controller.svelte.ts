@@ -83,7 +83,7 @@ export interface ControllerDeps {
   /** Opens app-level things (the controller never shows them itself). */
   open(what: "settings" | "penLab" | "calculator"): void;
   /** Builds a drawable stroke; tests pass one that needs no canvas. */
-  prepare?: (s: { raw: RawSample[]; pen: PenPreset; seed: number; id?: string }, final: boolean) => PreparedStroke;
+  prepare?: (s: { raw: RawSample[]; pen: PenPreset; seed: number; id?: string; hand?: number }, final: boolean) => PreparedStroke;
   viewport: { w: number; h: number };
   /**
    * Embedded in a panel (the calculator): no strip, Focus or sidebar, and the page fills
@@ -169,7 +169,7 @@ export class NotebookController {
   /** With a selection, picking a pen (by id) chooses what Apply uses instead of switching tools. */
   applyId: string | null = $state(null);
 
-  #current: { raw: RawSample[]; pen: PenPreset; seed: number } | null = null;
+  #current: { raw: RawSample[]; pen: PenPreset; seed: number; hand: number } | null = null;
   /** Set by accept() at pen-down: which view the gesture maps through. */
   #target: Target = "page";
   #eraserPath: Vec[] = [];
@@ -788,7 +788,8 @@ export class NotebookController {
     } else if (t === "box") {
       this.boxDrag = { start: s, box: this.box };
     } else if (isWriting(t)) {
-      this.#current = { raw: [s], pen: this.penFor(this.activeId), seed: this.doc.strokes.length + 1 };
+      // The zoom the pen moves at (frozen for the gesture): the tidy works at that size.
+      this.#current = { raw: [s], pen: this.penFor(this.activeId), seed: this.doc.strokes.length + 1, hand: this.inputView.scale };
       this.live = this.#prepare(this.#current, false);
     } else if (t === "eraser") {
       this.#eraserPath = [s];
@@ -917,7 +918,7 @@ export class NotebookController {
     this.#current = null;
     this.live = null;
     if (!c) return;
-    this.doc.add({ id: crypto.randomUUID(), raw: c.raw, pen: c.pen, seed: c.seed });
+    this.doc.add({ id: crypto.randomUUID(), raw: c.raw, pen: c.pen, seed: c.seed, hand: c.hand });
     this.#changed();
     // Only writing in the strip moves the strip along; writing on the page leaves it be.
     if (!this.strip || this.#target !== "strip") return;

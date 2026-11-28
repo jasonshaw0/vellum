@@ -425,3 +425,26 @@ describe("hand scale reference", () => {
     expect(Math.abs(c.inputView.scale - HAND_REF)).toBeLessThan(0.01);
   });
 });
+
+describe("strokes remember how they were written", () => {
+  it("the zoom at pen-down, engine 2 and the tool's feel", () => {
+    const t = setup({ strip: false });
+    t.settings.update((s) => {
+      const first = s.tools.items.find((i) => i.id === s.tools.active)!;
+      (first as { feel?: string }).feel = "neat";
+    });
+    const a = t.c.sheetRect;
+    const scale1 = t.c.inputView.scale;
+    penStroke(t.c, [[a.x + 100, a.y + 100], [a.x + 160, a.y + 130], [a.x + 220, a.y + 100]]);
+    t.c.run("zoomIn");
+    const scale2 = t.c.inputView.scale;
+    expect(scale2).toBeGreaterThan(scale1);
+    const b = t.c.sheetRect;
+    penStroke(t.c, [[b.x + 300, b.y + 300], [b.x + 360, b.y + 330], [b.x + 420, b.y + 300]]);
+    const [s1, s2] = t.doc.strokes;
+    expect(s1!.hand).toBeCloseTo(scale1, 9);
+    expect(s2!.hand).toBeCloseTo(scale2, 9);
+    expect(s1!.pen.engine).toBe(2);
+    expect(s1!.pen.cleanup.loops).toBe(true);
+  });
+});

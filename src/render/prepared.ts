@@ -41,9 +41,9 @@ export function prepareGeometry(geom: StrokeGeometry, pen: PenPreset, seed: numb
   return out;
 }
 
-export function prepareStroke(s: { raw: RawSample[]; pen: PenPreset; seed: number; id?: string; shape?: Shape }, final: boolean): PreparedStroke {
+export function prepareStroke(s: { raw: RawSample[]; pen: PenPreset; seed: number; id?: string; shape?: Shape; hand?: number }, final: boolean): PreparedStroke {
   if (s.shape) return prepareShape(s.shape, s.raw, s.pen, s.seed, s.id ?? "");
-  return prepareGeometry(buildStroke(s.raw, s.pen, { final }), s.pen, s.seed, s.id ?? "");
+  return prepareGeometry(buildStroke(s.raw, s.pen, { final, hand: s.hand }), s.pen, s.seed, s.id ?? "");
 }
 
 /** A shape, drawn from its geometry (crisp at any zoom); its outline samples serve hit tests. */
@@ -153,7 +153,7 @@ export class StrokeCache {
 
   constructor(private readonly prepare: typeof prepareStroke = prepareStroke) {}
 
-  get(s: { id: string; raw: RawSample[]; pen: PenPreset; seed: number; shape?: Shape }): PreparedStroke {
+  get(s: { id: string; raw: RawSample[]; pen: PenPreset; seed: number; shape?: Shape; hand?: number }): PreparedStroke {
     const e = this.#entries.get(s.id);
     if (e && e.raw === s.raw && e.pen === s.pen) return e.prepared;
     const prepared = this.prepare(s, true);

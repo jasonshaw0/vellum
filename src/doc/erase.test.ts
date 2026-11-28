@@ -72,3 +72,31 @@ describe("PageDoc.replace", () => {
     expect(d.strokes.map((s) => s.id)).toEqual(["b1", "b2", "c"]);
   });
 });
+
+describe("erasing engine-2 strokes", () => {
+  it("pieces keep the hand scale and lie where the stroke was drawn", () => {
+    const pen = { ...structuredClone(BUILTINS[1]!), engine: 2 as const, cleanup: { strength: 0.6, hooks: true, loops: false } };
+    const s: Stroke = { id: "e", raw: line([0, 100], [200, 130], 120, { p: 0.5, jitter: 1.2 }), pen, seed: 1, hand: 2.5 };
+    const drawn = settle(s).raw;
+    const pieces = eraseStroke(s, [{ x: 100, y: 90 }, { x: 100, y: 140 }], 4, newId)!;
+    expect(pieces.length).toBe(2);
+    for (const p of pieces) {
+      expect(p.hand).toBe(2.5);
+      for (const q of p.raw) expect(Math.min(...drawn.map((d) => Math.hypot(d.x - q.x, d.y - q.y)))).toBeLessThan(0.5);
+    }
+  });
+  it("settles at the zoom the stroke was written at", () => {
+    const pen = { ...structuredClone(BUILTINS[1]!), engine: 2 as const, stabiliser: { method: { kind: "pulledString" as const, length: 6 }, catchUp: false }, cleanup: { strength: 0 } };
+    const raw = line([0, 0], [100, 20], 100, { jitter: 1 });
+    expect(settle({ id: "a", raw, pen, seed: 1, hand: 4 }).raw).not.toEqual(settle({ id: "a", raw, pen, seed: 1 }).raw);
+  });
+});
+
+describe("restyle keeps the hand scale", () => {
+  it("with and without one", () => {
+    const d = new PageDoc({ id: "p", size: "a4", sheets: 1, strokes: [{ ...stroke("a"), hand: 2 }, stroke("b", 50)] });
+    d.restyle(["a", "b"], structuredClone(BUILTINS[0]!));
+    expect(d.strokes[0]!.hand).toBe(2);
+    expect(d.strokes[1]!.hand).toBeUndefined();
+  });
+});

@@ -33,12 +33,12 @@ function lerp<T extends Vec>(a: T, b: T, f: number): T {
   return out;
 }
 
-const isSettled = (pen: PenPreset) => pen.stabiliser.method.kind === "none" && !pen.stabiliser.catchUp && pen.cleanup.strength === 0;
+const isSettled = (pen: PenPreset) => pen.stabiliser.method.kind === "none" && !pen.stabiliser.catchUp && pen.cleanup.strength === 0 && !(pen.engine === 2 && pen.cleanup.hooks);
 
 /** The samples as the stroke draws them (after stabiliser and tidy-up), and a pen that leaves them be. */
 export function settle(s: Stroke): { raw: RawSample[]; pen: PenPreset } {
   if (isSettled(s.pen)) return { raw: s.raw, pen: s.pen };
-  const raw = steadied(s.raw, s.pen, { final: true });
+  const raw = steadied(s.raw, s.pen, { final: true, hand: s.hand });
   return { raw, pen: { ...s.pen, stabiliser: { method: { kind: "none" }, catchUp: false }, cleanup: { strength: 0 } } };
 }
 
@@ -94,6 +94,7 @@ export function eraseStroke(s: Stroke, path: Vec[], radius: number, newId: () =>
           id: newId(),
           raw: run,
           seed: s.seed,
+          ...(s.hand ? { hand: s.hand } : {}),
           pen: { ...pen, taper: { start: cutStart ? 0 : pen.taper.start, end: cutEnd ? 0 : pen.taper.end } },
         });
       }
