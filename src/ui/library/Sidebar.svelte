@@ -139,6 +139,7 @@
       anchor: anchorOf(el),
       items: [
         { label: "New note", icon: "page-plus", onselect: () => newNote(c) },
+        { label: "Import PDF…", icon: "page-in", onselect: () => onaction({ kind: "importPdf", courseId: c.id }) },
         { label: "Rename notebook", icon: "rename", onselect: () => void startEdit({ kind: "renameCourse", id: c.id }, c.name) },
         {
           label: "Cover",

@@ -1,10 +1,11 @@
 <script lang="ts">
   // Paper: pattern, paper and rule colours (or follow the theme), rule spacing, the margin
-  // rule, and the paper size new notes get.
+  // rule, the paper size new notes get, and how PDFs are laid out when imported.
   import { PAPER_SIZE_LABELS, PAPER_SIZES } from "../../doc/sheets";
   import { unitsToMm } from "../../engine/constants";
   import { LIMITS } from "../../settings/defaults";
-  import type { PaperPattern } from "../../settings/types";
+  import { PDF_MARGIN } from "../../doc/pdfImport";
+  import type { PaperPattern, PdfMargin } from "../../settings/types";
   import Button from "../kit/Button.svelte";
   import Row from "../kit/Row.svelte";
   import SegmentedControl from "../kit/SegmentedControl.svelte";
@@ -16,6 +17,14 @@
   let { settings }: { settings: SettingsStore } = $props();
   const paper = $derived(settings.current.paper);
   const set = (fn: (p: typeof paper) => void) => settings.update((s) => fn(s.paper));
+  const pdf = $derived(settings.current.pdf);
+  const setPdf = (fn: (p: typeof pdf) => void) => settings.update((s) => fn(s.pdf));
+  const MARGINS: { value: PdfMargin; label: string }[] = [
+    { value: "small", label: "Small" },
+    { value: "medium", label: "Medium" },
+    { value: "large", label: "Large" },
+  ];
+  const marginHint = $derived(`About ${Math.round(unitsToMm(PDF_MARGIN[pdf.margin]))} mm of paper beside each page.`);
 
   const PATTERNS: { id: PaperPattern; label: string }[] = [
     { id: "blank", label: "Blank" },
@@ -73,8 +82,26 @@
 <Row label="Paper for new notes" hint="Notes keep the paper they were made with.">
   <SegmentedControl label="Paper size" size="sm" value={paper.size} onchange={(v) => set((p) => (p.size = v))} options={PAPER_SIZES.map((s) => ({ value: s, label: PAPER_SIZE_LABELS[s] }))} />
 </Row>
+
+<h3 class="section-label">PDF imports</h3>
+<Row label="Write outside the PDF" hint="Paper beside each page to write on: right of landscape pages, below portrait ones. Applies to PDFs imported from now on.">
+  <Toggle label="Write outside the PDF" checked={pdf.writeOutside} onchange={(v) => setPdf((x) => (x.writeOutside = v))} />
+</Row>
+{#if pdf.writeOutside}
+  <Row label="Margin" hint={marginHint}>
+    <SegmentedControl label="Margin" size="sm" value={pdf.margin} onchange={(v) => setPdf((x) => (x.margin = v))} options={MARGINS} />
+  </Row>
+{/if}
 <div class="reset">
-  <Button variant="quiet" icon="reset" size="sm" onclick={() => settings.reset("paper")}>Reset paper</Button>
+  <Button
+    variant="quiet"
+    icon="reset"
+    size="sm"
+    onclick={() => {
+      settings.reset("paper");
+      settings.reset("pdf");
+    }}>Reset paper</Button
+  >
 </div>
 
 <style>

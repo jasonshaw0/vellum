@@ -12,7 +12,8 @@ export type LibraryAction =
   | { kind: "duplicatePage"; id: string }
   | { kind: "movePage"; id: string; toIndex: number }
   | { kind: "movePageTo"; id: string; courseId: string }
-  | { kind: "deletePage"; id: string };
+  | { kind: "deletePage"; id: string }
+  | { kind: "importPdf"; courseId: string };
 
 /** From a note's "…" menu: some need a question first (rename, delete), which App asks. */
 export type NoteMenuAction =
@@ -20,4 +21,5 @@ export type NoteMenuAction =
   | { kind: "duplicate" }
   | { kind: "moveTo"; courseId: string }
   | { kind: "reveal" }
+  | { kind: "exportPdf" }
   | { kind: "delete" };

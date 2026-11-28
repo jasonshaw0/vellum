@@ -34,7 +34,7 @@
 
   const SECTIONS: { id: SectionId; label: string; icon: IconName; intro: string; terms: string[] }[] = [
     { id: "tools", label: "Tools", icon: "pen", intro: "The tools in the case. Ink and width are set from the case; each pen's feel comes from a preset you can tune.", terms: ["pen", "preset", "fountain", "fineliner", "brush", "pencil", "highlighter", "eraser", "lasso", "ink", "width", "pen lab"] },
-    { id: "paper", label: "Paper", icon: "page", intro: "How new and open notes look. Paper and rule colours follow the theme unless you pick one.", terms: ["pattern", "ruled", "grid", "dots", "blank", "colour", "lines", "spacing", "margin", "size", "a4", "letter", "infinite"] },
+    { id: "paper", label: "Paper", icon: "page", intro: "How new and open notes look. Paper and rule colours follow the theme unless you pick one.", terms: ["pattern", "ruled", "grid", "dots", "blank", "colour", "lines", "spacing", "margin", "size", "a4", "letter", "infinite", "pdf", "import", "slides"] },
     { id: "writing", label: "Writing", icon: "writing", intro: "The writing strip: how much it magnifies, how tall it is and when it moves along.", terms: ["strip", "zoom", "magnify", "height", "advance", "lift"] },
     { id: "keys", label: "Keys & buttons", icon: "keyboard", intro: "Every action can be bound to two keys. Tablet keys and pen buttons arrive as key presses, so press one to see what it does.", terms: ACTIONS.map((a) => a.label.toLowerCase()).concat(["shortcut", "tablet", "button", "key"]) },
     { id: "appearance", label: "Appearance", icon: "appearance", intro: "Theme, the pen cursor and the size of buttons and panels.", terms: ["theme", "dark", "light", "cursor", "pen", "dot", "crosshair", "size", "scale"] },
