@@ -78,7 +78,7 @@
     clear(ctxBelow);
     drawPaper(ctxBelow);
     const list = skipLast ? strokes.slice(0, -1) : strokes;
-    list.forEach((raw, i) => drawStroke(ctxBelow!, buildStroke(raw, pen, { final: true }), pen, i + 1, theme));
+    list.forEach((raw, i) => drawStroke(ctxBelow!, buildStroke(raw, pen, { final: true, hand: scale }), pen, i + 1, theme));
   }
 
   function resize() {
@@ -107,7 +107,7 @@
     strokes.push(raw);
     strokeCount = strokes.length;
     const t0 = performance.now();
-    const g = buildStroke(raw, pen, { final: true });
+    const g = buildStroke(raw, pen, { final: true, hand: scale });
     const buildMs = performance.now() - t0;
     if (ctxBelow) drawStroke(ctxBelow, g, pen, strokes.length, theme);
     const duration = raw.length > 1 ? raw[raw.length - 1]!.t - raw[0]!.t : 0;
@@ -118,7 +118,7 @@
   function drawLive(raw: RawSample[]) {
     if (!ctxAbove) return;
     clear(ctxAbove);
-    drawStroke(ctxAbove, buildStroke(raw, pen, { final: false }), pen, strokes.length + 1, theme);
+    drawStroke(ctxAbove, buildStroke(raw, pen, { final: false, hand: scale }), pen, strokes.length + 1, theme);
   }
 
   function stopReplay() {

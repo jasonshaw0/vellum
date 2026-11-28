@@ -4,16 +4,18 @@
   // read-only; "Duplicate" makes an editable copy, and "Use for …" puts it in the tool case.
   import { untrack } from "svelte";
   import { mmToUnits } from "../../engine/constants";
+  import { applyFeel, type Feel } from "../../pens/feel";
   import type { PresetStore } from "../../pens/store";
   import type { PenPreset } from "../../pens/types";
   import { PEN_DEFAULTS } from "../../settings/defaults";
   import type { PenItem } from "../../settings/types";
   import { COLORS } from "../../styles/tokens";
-  import { assignPreset, copyName, isPen, itemById, itemLabel, itemPreset } from "../../tools/slots";
+  import { assignPreset, copyName, isPen, itemById, itemLabel, itemPreset, setItemFeel } from "../../tools/slots";
   import Button from "../kit/Button.svelte";
   import IconButton from "../kit/IconButton.svelte";
   import Sheet from "../kit/Sheet.svelte";
   import type { SettingsStore } from "../settings/store.svelte";
+  import FeelPicker from "./FeelPicker.svelte";
   import PenControls from "./PenControls.svelte";
   import PresetList from "./PresetList.svelte";
   import TestStrip from "./TestStrip.svelte";
@@ -48,8 +50,13 @@
     return pens.get(selectedId) ?? pens.list()[0]!;
   });
   const inSlot = $derived(slot.preset === pen.id);
-  /** What the test strip writes with: this pen in the tool's ink and width. */
-  const testPen: PenPreset = $derived({ ...pen, ink: slot.ink, size: mmToUnits(slot.mm) });
+  /** What the test strip writes with: this pen in the tool's ink, width and feel. */
+  const testPen: PenPreset = $derived({ ...applyFeel(pen, slot.feel), ink: slot.ink, size: mmToUnits(slot.mm), engine: 2 });
+  function setFeel(f: Feel | undefined) {
+    settings.update((s) => {
+      s.tools = setItemFeel(s.tools, slot.id, f);
+    });
+  }
   const theme = $derived(settings.current.appearance.theme);
   const paper = $derived(settings.current.paper);
 
@@ -114,7 +121,8 @@
       />
     </main>
     <aside class="right">
-      <PenControls {pen} {livePressure} onchange={update} onduplicate={() => duplicate(pen.id)} />
+      <FeelPicker value={slot.feel} onchange={setFeel} />
+      <PenControls {pen} {livePressure} feel={slot.feel} onchange={update} onduplicate={() => duplicate(pen.id)} />
     </aside>
   </div>
 </Sheet>

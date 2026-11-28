@@ -3,6 +3,7 @@
   // eraser's or lasso's mode and whether it goes back to the pen after use), with buttons to
   // move, duplicate and remove it, and to add tools. Then the five width presets per kind
   // (Alt+1…5).
+  import { FEEL_ORDER, FEELS, isFeel } from "../../pens/feel";
   import { SHAPE_KINDS, SHAPE_LABELS } from "../../doc/shapes";
   import { inkCss, inkLabel } from "../../ink/inks";
   import type { PresetStore } from "../../pens/store";
@@ -17,6 +18,7 @@
     itemPreset,
     moveItem,
     removeItem,
+    setItemFeel,
     setItemWidth,
     TOOL_KINDS,
     TOOL_LABELS,
@@ -155,6 +157,13 @@
             {#each presets as p (p.id)}<option value={p.id}>{p.name}{p.builtin ? "" : " (yours)"}</option>{/each}
           </select>
         </label>
+        <label class="feel">
+          <span class="sr-only">Feel for {itemLabel(tools, pen)}</span>
+          <select value={pen.feel ?? ""} onchange={(ev) => edit((t) => setItemFeel(t, pen.id, isFeel(ev.currentTarget.value) ? ev.currentTarget.value : undefined))}>
+            <option value="">Pen's own feel</option>
+            {#each FEEL_ORDER as f (f)}<option value={f}>{FEELS[f].label}</option>{/each}
+          </select>
+        </label>
         <StrokeControl
           orientation="horizontal"
           value={pen.mm}
@@ -274,6 +283,9 @@
   .preset {
     flex: 1 1 140px;
     max-width: 180px;
+  }
+  .feel {
+    flex: 0 1 140px;
   }
   .back {
     display: flex;

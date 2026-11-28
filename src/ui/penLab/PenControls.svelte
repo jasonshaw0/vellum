@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { StabiliserMethod } from "../../engine/stabilise";
+  import { FEELS, type Feel } from "../../pens/feel";
   import { DEFAULT_METHODS } from "../../pens/parse";
   import { PEN_LOOKS, lookOf, type PenLook } from "../../pens/look";
   import type { PenPreset, RendererKind } from "../../pens/types";
@@ -9,12 +10,34 @@
   interface Props {
     pen: PenPreset;
     livePressure: number | null;
+    /** The tool's feel: while one is set it decides smoothing and tidy, so those are greyed out. */
+    feel: Feel | undefined;
     onchange: (p: PenPreset) => void;
     onduplicate: () => void;
   }
-  let { pen, livePressure, onchange, onduplicate }: Props = $props();
+  let { pen, livePressure, feel, onchange, onduplicate }: Props = $props();
 
   const locked = $derived(pen.builtin);
+  const ruled = $derived(locked || !!feel);
+
+  // Whether Advanced is open, remembered on this computer.
+  const OPEN_KEY = "vellum.penlab.advanced";
+  let advanced = $state(readOpen());
+  function readOpen(): boolean {
+    try {
+      return localStorage.getItem(OPEN_KEY) === "1";
+    } catch {
+      return false;
+    }
+  }
+  function toggled(e: Event) {
+    advanced = (e.currentTarget as HTMLDetailsElement).open;
+    try {
+      localStorage.setItem(OPEN_KEY, advanced ? "1" : "0");
+    } catch {
+      // Not remembered; fine.
+    }
+  }
 
   const RENDERERS: { kind: RendererKind; label: string }[] = [
     { kind: "outline", label: "Solid ink" },
@@ -79,7 +102,12 @@
     <Slider label="Opacity" value={pen.opacity} min={0.05} max={1} step={0.01} disabled={locked} onchange={(v) => edit((p) => (p.opacity = v))} />
   </fieldset>
 
-  <fieldset disabled={locked}>
+  <details class="advanced" open={advanced} ontoggle={toggled}>
+  <summary>Advanced</summary>
+  {#if feel}
+    <p class="ruled">{FEELS[feel].label} is setting smoothing and tidy for this tool. Choose Own to use these.</p>
+  {/if}
+  <fieldset disabled={ruled}>
     <legend>Smoothing while writing</legend>
     <label class="row">
       <span>Method</span>
@@ -92,20 +120,20 @@
     </label>
     <p class="hint">{hint}</p>
     {#if method.kind === "oneEuro"}
-      <Slider label="Min cutoff" value={method.minCutoff} min={0.05} max={10} step={0.05} unit=" Hz" disabled={locked}
+      <Slider label="Min cutoff" value={method.minCutoff} min={0.05} max={10} step={0.05} unit=" Hz" disabled={ruled}
         onchange={(v) => edit((p) => { if (p.stabiliser.method.kind === "oneEuro") p.stabiliser.method.minCutoff = v; })} />
-      <Slider label="Speed response" value={method.beta} min={0} max={0.2} step={0.001} disabled={locked}
+      <Slider label="Speed response" value={method.beta} min={0} max={0.2} step={0.001} disabled={ruled}
         onchange={(v) => edit((p) => { if (p.stabiliser.method.kind === "oneEuro") p.stabiliser.method.beta = v; })} />
     {:else if method.kind === "gaussian"}
-      <Slider label="Window" value={method.sigma} min={0.5} max={10} step={0.1} disabled={locked}
+      <Slider label="Window" value={method.sigma} min={0.5} max={10} step={0.1} disabled={ruled}
         onchange={(v) => edit((p) => { if (p.stabiliser.method.kind === "gaussian") p.stabiliser.method.sigma = v; })} />
     {:else if method.kind === "pulledString"}
-      <Slider label="String length" value={method.length} min={0} max={30} step={0.5} disabled={locked}
+      <Slider label="String length" value={method.length} min={0} max={30} step={0.5} disabled={ruled}
         onchange={(v) => edit((p) => { if (p.stabiliser.method.kind === "pulledString") p.stabiliser.method.length = v; })} />
     {:else if method.kind === "spring"}
-      <Slider label="Mass" value={method.mass} min={1} max={20} step={0.5} disabled={locked}
+      <Slider label="Mass" value={method.mass} min={1} max={20} step={0.5} disabled={ruled}
         onchange={(v) => edit((p) => { if (p.stabiliser.method.kind === "spring") p.stabiliser.method.mass = v; })} />
-      <Slider label="Drag" value={method.drag} min={0.05} max={1} step={0.01} disabled={locked}
+      <Slider label="Drag" value={method.drag} min={0.05} max={1} step={0.01} disabled={ruled}
         onchange={(v) => edit((p) => { if (p.stabiliser.method.kind === "spring") p.stabiliser.method.drag = v; })} />
     {/if}
     <label class="check">
@@ -122,11 +150,24 @@
     <Slider label="Smoothing" value={pen.pressure.smoothing} min={0} max={1} step={0.01} disabled={locked} onchange={(v) => edit((p) => (p.pressure.smoothing = v))} />
   </fieldset>
 
+  <fieldset disabled={ruled}>
+    <legend>Tidy on lift</legend>
+    <Slider label="Strength" value={pen.cleanup.strength} min={0} max={1} step={0.01} disabled={ruled} onchange={(v) => edit((p) => (p.cleanup.strength = v))} />
+    <label class="check">
+      <input type="checkbox" checked={!!pen.cleanup.hooks} onchange={(e) => edit((p) => (p.cleanup.hooks = (e.currentTarget as HTMLInputElement).checked))} />
+      Trim hooks (where the pen lands and lifts)
+    </label>
+    <label class="check">
+      <input type="checkbox" checked={!!pen.cleanup.loops} onchange={(e) => edit((p) => (p.cleanup.loops = (e.currentTarget as HTMLInputElement).checked))} />
+      Close loops that nearly meet
+    </label>
+    <p class="hint">Keeps small writing and sharp corners; removes only the wobble a stroke has.</p>
+  </fieldset>
+
   <fieldset disabled={locked}>
-    <legend>Ends and tidy-up</legend>
+    <legend>Ends</legend>
     <Slider label="Taper start" value={pen.taper.start} min={0} max={60} step={0.5} disabled={locked} onchange={(v) => edit((p) => (p.taper.start = v))} />
     <Slider label="Taper end" value={pen.taper.end} min={0} max={60} step={0.5} disabled={locked} onchange={(v) => edit((p) => (p.taper.end = v))} />
-    <Slider label="Tidy on lift" value={pen.cleanup.strength} min={0} max={1} step={0.01} disabled={locked} onchange={(v) => edit((p) => (p.cleanup.strength = v))} />
   </fieldset>
 
   {#if pen.renderer === "nib"}
@@ -154,6 +195,7 @@
       </select>
     </label>
   </fieldset>
+  </details>
 </div>
 
 <style>
@@ -236,6 +278,28 @@
   }
   .check input {
     accent-color: var(--oxblood);
+  }
+  .advanced {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+  .advanced summary {
+    cursor: pointer;
+    padding: var(--space-2) 0;
+    font: 600 13px/18px var(--font-ui);
+    color: var(--ui-ink);
+  }
+  .advanced[open] summary {
+    margin-bottom: var(--space-2);
+  }
+  .ruled {
+    margin: 0 0 var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    background: var(--paper-shade);
+    font: 400 12px/16px var(--font-ui);
+    color: var(--ui-muted);
   }
   .hint {
     margin: 0;
