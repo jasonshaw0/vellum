@@ -1,5 +1,6 @@
 // Tool feedback painted over the page and the strip, in page units, in theme colours:
 // the strip's frame on the page, the nib cursor, the lasso path, the eraser ring...
+import type { Transform } from "../../doc/transform";
 import type { Vec } from "../../engine/types";
 import { paintPrepared, type PreparedStroke } from "../../render/prepared";
 import { COLORS, type Theme } from "../../styles/tokens";
@@ -22,7 +23,10 @@ export interface OverlayState {
   tool: string;
   eraserRadius: number;
   lassoPath: Vec[];
-  drag: { dx: number; dy: number } | null;
+  /** The selection being moved, scaled or turned (its strokes are painted through this). */
+  drag: Transform | null;
+  /** The selection's frame and handles, with the lasso in hand. */
+  frame: { corners: Vec[]; rotateHandle: Vec; centre: Vec } | null;
   moving: PreparedStroke[];
   pitch: number;
   advanceZone: number;
@@ -66,12 +70,54 @@ export function paintTools(ctx: CanvasRenderingContext2D, v: ViewTransform, s: O
     ctx.arc(s.hover.x, s.hover.y, s.eraserRadius, 0, Math.PI * 2);
     ctx.stroke();
   }
-  if (s.drag) {
+}
+
+/** The selection: its strokes as they move, then its frame, four corner handles and the turn handle. */
+export function paintSelection(ctx: CanvasRenderingContext2D, v: ViewTransform, s: OverlayState): void {
+  const d = s.drag;
+  if (d) {
     ctx.save();
-    ctx.translate(s.drag.dx, s.drag.dy);
+    ctx.translate(d.pivot.x + d.dx, d.pivot.y + d.dy);
+    ctx.rotate(d.rot);
+    ctx.scale(d.scale * (d.flipX ? -1 : 1), d.scale * (d.flipY ? -1 : 1));
+    ctx.translate(-d.pivot.x, -d.pivot.y);
     for (const p of s.moving) paintPrepared(ctx, p, s.theme);
     ctx.restore();
   }
+  const f = s.frame;
+  if (!f) return;
+  const c = COLORS[s.theme];
+  const px = 1 / v.scale;
+  const [tl, tr] = f.corners;
+  ctx.save();
+  ctx.strokeStyle = c.oxblood;
+  ctx.lineWidth = 1.25 * px;
+  ctx.setLineDash([5 * px, 4 * px]);
+  ctx.beginPath();
+  f.corners.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  ctx.closePath();
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // The stem up to the turn handle, from the middle of the top edge.
+  ctx.beginPath();
+  ctx.moveTo((tl!.x + tr!.x) / 2, (tl!.y + tr!.y) / 2);
+  ctx.lineTo(f.rotateHandle.x, f.rotateHandle.y);
+  ctx.stroke();
+  ctx.lineWidth = 1.5 * px;
+  ctx.fillStyle = s.paper;
+  ctx.beginPath();
+  ctx.arc(f.rotateHandle.x, f.rotateHandle.y, 6 * px, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // Square corner handles (scale evenly).
+  const h = 5 * px;
+  for (const p of f.corners) {
+    ctx.beginPath();
+    ctx.rect(p.x - h, p.y - h, 2 * h, 2 * h);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 /**
@@ -187,4 +233,5 @@ export function paintStripOverlay(ctx: CanvasRenderingContext2D, v: ViewTransfor
   }
   if (s.hoverOn !== "page") paintNib(ctx, v, s);
   paintTools(ctx, v, s);
+  paintSelection(ctx, v, s);
 }

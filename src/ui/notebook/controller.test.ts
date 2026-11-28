@@ -448,3 +448,88 @@ describe("strokes remember how they were written", () => {
     expect(s1!.pen.cleanup.loops).toBe(true);
   });
 });
+
+describe("selection: scale, turn, tap", () => {
+  /** A page point on screen. */
+  const S = (c: NotebookController, p: { x: number; y: number }): [number, number] => {
+    const s = pageToScreen(c.pageT, p);
+    return [s.x, s.y];
+  };
+  const bbox = (strokes: readonly Stroke[]) => {
+    const xs = strokes.flatMap((s) => s.raw.map((q) => q.x)), ys = strokes.flatMap((s) => s.raw.map((q) => q.y));
+    return { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+  };
+  /** Two strokes on the page, lassoed. */
+  function selected() {
+    const t = setup({ strip: false });
+    t.c.run("slot2");
+    penStroke(t.c, [S(t.c, { x: 300, y: 400 }), S(t.c, { x: 400, y: 400 })]);
+    penStroke(t.c, [S(t.c, { x: 300, y: 450 }), S(t.c, { x: 400, y: 460 })]);
+    t.c.run("lasso");
+    penStroke(t.c, [S(t.c, { x: 250, y: 350 }), S(t.c, { x: 450, y: 350 }), S(t.c, { x: 450, y: 520 }), S(t.c, { x: 250, y: 520 }), S(t.c, { x: 250, y: 350 })]);
+    expect(t.c.liveSelection).toHaveLength(2);
+    return t;
+  }
+
+  it("a corner scales evenly about the opposite corner, ink width too; one undo puts it back", () => {
+    const t = selected();
+    const before = t.doc.strokes.map((s) => structuredClone(s));
+    const f = t.c.selectionFrame!;
+    const [tl, , br] = f.corners;
+    const target = { x: tl!.x + (br!.x - tl!.x) * 2, y: tl!.y + (br!.y - tl!.y) * 2 };
+    penStroke(t.c, [S(t.c, br!), S(t.c, { x: (br!.x + target.x) / 2, y: (br!.y + target.y) / 2 }), S(t.c, target)]);
+    const b0 = bbox(before), b1 = bbox(t.doc.strokes);
+    expect((b1.maxX - b1.minX) / (b0.maxX - b0.minX)).toBeCloseTo(2, 1);
+    // The frame is the ink's painted bounds (half a line width out), so the ink's own edge moves a hair.
+    expect(Math.abs(b1.minX - b0.minX)).toBeLessThan(3);
+    expect(t.doc.strokes[0]!.pen.size).toBeCloseTo(before[0]!.pen.size * 2, 1);
+    t.c.run("undo");
+    expect(t.doc.strokes).toEqual(before);
+  });
+
+  it("the handle on its stem turns the selection about its centre", () => {
+    const t = selected();
+    const b0 = bbox(t.doc.strokes);
+    const f = t.c.selectionFrame!;
+    const c = f.centre, h = f.rotateHandle;
+    const r = Math.hypot(h.x - c.x, h.y - c.y);
+    // A quarter turn clockwise: from straight up to straight right.
+    penStroke(t.c, [S(t.c, h), S(t.c, { x: c.x + r * 0.7, y: c.y - r * 0.7 }), S(t.c, { x: c.x + r, y: c.y })]);
+    const b1 = bbox(t.doc.strokes);
+    expect(b1.maxX - b1.minX).toBeCloseTo(b0.maxY - b0.minY, -0.5);
+    expect(b1.maxY - b1.minY).toBeCloseTo(b0.maxX - b0.minX, -0.5);
+  });
+
+  it("a tap inside opens the menu and moves nothing; a drag inside moves", () => {
+    const t = selected();
+    const before = structuredClone(t.doc.strokes);
+    const f = t.c.selectionFrame!;
+    penStroke(t.c, [S(t.c, f.centre), S(t.c, { x: f.centre.x + 0.2, y: f.centre.y })]);
+    expect(t.c.selectionMenuAt).not.toBeNull();
+    expect(t.doc.strokes).toEqual(before);
+    penStroke(t.c, [S(t.c, f.centre), S(t.c, { x: f.centre.x + 40, y: f.centre.y })]);
+    expect(t.c.selectionMenuAt).toBeNull();
+    expect(bbox(t.doc.strokes).minX).toBeCloseTo(bbox(before).minX + 40, 0);
+  });
+
+  it("flips the selection about its centre", () => {
+    const t = selected();
+    const b0 = bbox(t.doc.strokes);
+    const first = t.doc.strokes[1]!.raw.at(-1)!;
+    t.c.flipSelection("x");
+    const b1 = bbox(t.doc.strokes);
+    expect(b1.minX).toBeCloseTo(b0.minX, 6);
+    expect(t.doc.strokes[1]!.raw.at(-1)!.x).toBeCloseTo(b0.minX + b0.maxX - first.x, 6);
+  });
+
+  it("a lassoed shape gets the selection frame, not its own handles", () => {
+    const t = setup({ strip: false });
+    t.c.run("slot6");
+    penStroke(t.c, [S(t.c, { x: 300, y: 300 }), S(t.c, { x: 350, y: 320 }), S(t.c, { x: 400, y: 340 })]);
+    t.c.run("lasso");
+    penStroke(t.c, [S(t.c, { x: 250, y: 250 }), S(t.c, { x: 450, y: 250 }), S(t.c, { x: 450, y: 400 }), S(t.c, { x: 250, y: 400 }), S(t.c, { x: 250, y: 250 })]);
+    expect(t.c.liveSelection).toHaveLength(1);
+    expect(t.c.selectionFrame).not.toBeNull();
+    expect(t.c.handles).toEqual([]);
+  });
+});

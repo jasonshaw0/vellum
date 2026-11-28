@@ -50,7 +50,7 @@
   import { load, save } from "../storage";
   import { NotebookController } from "./controller.svelte";
   import InkPicker from "./InkPicker.svelte";
-  import { paintPageOverlay, paintStripOverlay, paintTools, paintNib, type OverlayState } from "./overlays";
+  import { paintPageOverlay, paintSelection, paintStripOverlay, paintTools, paintNib, type OverlayState } from "./overlays";
   import PageNavigator from "./PageNavigator.svelte";
   import SheetView, { type SheetPaint } from "./SheetView.svelte";
   import ToolDock from "./ToolDock.svelte";
@@ -140,6 +140,7 @@
     eraserRadius: ctl.eraserRadius,
     lassoPath: ctl.lassoPath,
     drag: ctl.drag,
+    frame: ctl.selectionFrame,
     moving: ctl.drag ? ctl.prepared.filter((x) => ctl.liveSelection.includes(x.id)) : [],
     pitch: ctl.pitch,
     advanceZone: s.writing.advanceZone,
@@ -150,6 +151,7 @@
     const o = overlayState;
     return (ctx: CanvasRenderingContext2D, v: Parameters<typeof paintTools>[1]) => {
       if (ctl.strip) paintPageOverlay(ctx, v, o);
+      paintSelection(ctx, v, o);
       // The pen can write on the page with the strip out too: its cursor and tools show here
       // when it is over the page.
       if (o.hoverOn !== "strip") {
@@ -465,7 +467,7 @@
       {fontsVersion}
       live={ctl.live}
       fade={ctl.fade}
-      selection={ctl.selectionBox}
+     
       selectionColor={C.oxblood}
       overlay={pageOverlay}
     />
@@ -473,7 +475,7 @@
 
   {#if layout.strip}
     <div class="clip strip-clip" style:left="{layout.strip.x}px" style:top="{layout.strip.y}px" style:width="{layout.strip.w}px" style:height="{layout.strip.h}px">
-      <SheetView view={local(ctl.stripT)} sheet={ctl.bounds} prepared={ctl.prepared} version={ctl.docVersion} {paint} {fontsVersion} live={ctl.live} fade={ctl.fade} selection={ctl.selectionBox} selectionColor={C.oxblood} overlay={stripOverlay} />
+      <SheetView view={local(ctl.stripT)} sheet={ctl.bounds} prepared={ctl.prepared} version={ctl.docVersion} {paint} {fontsVersion} live={ctl.live} fade={ctl.fade} selectionColor={C.oxblood} overlay={stripOverlay} />
     </div>
   {/if}
 

@@ -19,6 +19,7 @@ import {
   type ShapeKind,
 } from "../../doc/shapes";
 import { eraserHits, lassoSelect, selectionBounds } from "../../doc/hit";
+import { applyPoint, IDENTITY, transformStrokes, type Transform } from "../../doc/transform";
 import type { PageDoc } from "../../doc/pageDoc";
 import type { Stroke } from "../../doc/types";
 import { lastLine, sheetBounds, sheetOf, type SheetBounds } from "../../doc/sheets";
@@ -92,6 +93,19 @@ export interface ControllerDeps {
   embedded?: boolean;
 }
 
+/** The selection's frame: corners TL, TR, BR, BL (page units), the turn handle on its stem, the centre. */
+export interface SelectionFrame {
+  corners: Vec[];
+  rotateHandle: Vec;
+  centre: Vec;
+}
+/** Screen pixels: the turn handle's stem; how near a handle the pen must land; what counts as a tap. */
+const STEM_PX = 28;
+const HANDLE_PX = 12;
+const TAP_PX = 3;
+const ROTATE_SNAP_DEG = 15;
+const ROTATE_SNAP_TOL_DEG = 4;
+
 export const STORAGE = {
   strip: "vellum.view.strip",
   sidebar: "vellum.view.sidebar",
@@ -159,7 +173,11 @@ export class NotebookController {
     | null = null;
   /** Ends and corners of other ink, gathered at pen-down, for snapping. */
   #snapPts: Vec[] = [];
-  drag: { start: Vec; dx: number; dy: number } | null = $state.raw(null);
+  /** The selection being moved, scaled or turned: shown through this until the pen lifts. */
+  drag: Transform | null = $state.raw(null);
+  #selOp: { kind: "move" | "scale" | "rotate"; start: Vec; frame: SelectionFrame; corner: number; travel: number; downScreen: Vec } | null = null;
+  /** A tap on the selection opened its menu here (screen pixels); null when closed. */
+  selectionMenuAt: Vec | null = $state.raw(null);
   panHeld = $state(false);
   pan: { screen: Vec; scale: number; box: ZoomBox; cam: PageCam } | null = $state.raw(null);
   /** Dragging the strip's frame by its handle on the page. */
@@ -330,10 +348,26 @@ export class NotebookController {
   get selectionRest(): BBox | null {
     return selectionBounds(this.prepared, this.liveSelection);
   }
+  /** The box around the selection (axis-aligned bounds of its frame), page units. */
   get selectionBox(): BBox | null {
-    const b = this.selectionRest, d = this.drag;
-    if (!b || !d) return b;
-    return { minX: b.minX + d.dx, minY: b.minY + d.dy, maxX: b.maxX + d.dx, maxY: b.maxY + d.dy };
+    const f = this.selectionFrame;
+    if (!f) return null;
+    const xs = f.corners.map((p) => p.x), ys = f.corners.map((p) => p.y);
+    return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+  }
+  /** The selection's frame with the lasso in hand: corners (TL, TR, BR, BL), the turn handle, the centre. */
+  get selectionFrame(): SelectionFrame | null {
+    const b = this.selectionRest;
+    if (this.tool !== "lasso" || !b) return null;
+    const t = this.drag ?? IDENTITY;
+    const corners = [{ x: b.minX, y: b.minY }, { x: b.maxX, y: b.minY }, { x: b.maxX, y: b.maxY }, { x: b.minX, y: b.maxY }].map((p) => applyPoint(t, p));
+    const centre = applyPoint(t, { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 });
+    const top = { x: (corners[0]!.x + corners[1]!.x) / 2, y: (corners[0]!.y + corners[1]!.y) / 2 };
+    let ux = top.x - centre.x, uy = top.y - centre.y;
+    const len = Math.hypot(ux, uy);
+    [ux, uy] = len > 1e-9 ? [ux / len, uy / len] : [0, -1];
+    const stem = STEM_PX / this.inputView.scale;
+    return { corners, centre, rotateHandle: { x: top.x + ux * stem, y: top.y + uy * stem } };
   }
   get fade(): Set<string> {
     return this.drag ? new Set(this.liveSelection) : this.erasing;
@@ -548,6 +582,7 @@ export class NotebookController {
     this.lassoPath = [];
     this.erasing = new Set();
     this.drag = null;
+    this.selectionMenuAt = null;
     if (t.kind !== "lasso") {
       this.selection = [];
       this.applyId = null;
@@ -637,10 +672,10 @@ export class NotebookController {
     return 10 / this.input.view().scale;
   }
 
-  /** The shape whose handles show: picked with the shape tool, or the lasso's only selection. */
+  /** The shape whose handles show: the one picked with the shape tool (the lasso gives a selection frame instead). */
   get editShape(): (Stroke & { shape: Shape }) | null {
     void this.docVersion;
-    const id = this.tool === "shape" ? this.shapeSel : this.tool === "lasso" && this.liveSelection.length === 1 ? this.liveSelection[0]! : null;
+    const id = this.tool === "shape" ? this.shapeSel : null;
     const s = id ? this.doc.strokes.find((x) => x.id === id) : undefined;
     return s?.shape ? (s as Stroke & { shape: Shape }) : null;
   }
@@ -749,6 +784,84 @@ export class NotebookController {
     this.#d.changed();
   }
 
+  /** Pen-down with a selection: a corner scales, the stem's handle turns, inside moves. */
+  #startSelectionOp(s: RawSample): boolean {
+    this.selectionMenuAt = null;
+    const f = this.selectionFrame;
+    if (!f || this.readonly) return false;
+    const r = HANDLE_PX / this.inputView.scale;
+    const near = (p: Vec) => Math.hypot(p.x - s.x, p.y - s.y) <= r;
+    const downScreen = pageToScreen(this.inputView, s);
+    const base = { start: { x: s.x, y: s.y }, frame: f, travel: 0, downScreen };
+    if (near(f.rotateHandle)) this.#selOp = { ...base, kind: "rotate", corner: -1 };
+    else {
+      const corner = f.corners.findIndex(near);
+      if (corner >= 0) this.#selOp = { ...base, kind: "scale", corner };
+      else if (this.#insideSelection(s)) this.#selOp = { ...base, kind: "move", corner: -1 };
+      else return false;
+    }
+    this.drag = { ...IDENTITY };
+    return true;
+  }
+
+  #moveSelectionOp(p: Vec): void {
+    const op = this.#selOp!;
+    const sp = pageToScreen(this.inputView, p);
+    op.travel = Math.max(op.travel, Math.hypot(sp.x - op.downScreen.x, sp.y - op.downScreen.y));
+    const f = op.frame;
+    if (op.kind === "move") {
+      this.drag = { ...IDENTITY, dx: p.x - op.start.x, dy: p.y - op.start.y };
+    } else if (op.kind === "scale") {
+      const opposite = f.corners[(op.corner + 2) % 4]!, from = f.corners[op.corner]!;
+      const d0 = Math.hypot(from.x - opposite.x, from.y - opposite.y);
+      const k = d0 > 1e-9 ? Math.hypot(p.x - opposite.x, p.y - opposite.y) / d0 : 1;
+      this.drag = { ...IDENTITY, pivot: opposite, scale: Math.min(20, Math.max(0.05, k)) };
+    } else {
+      const c = f.centre;
+      let a = Math.atan2(p.y - c.y, p.x - c.x) - Math.atan2(op.start.y - c.y, op.start.x - c.x);
+      const step = (ROTATE_SNAP_DEG * Math.PI) / 180;
+      const near = Math.round(a / step) * step;
+      if (Math.abs(near - a) <= (ROTATE_SNAP_TOL_DEG * Math.PI) / 180) a = near;
+      this.drag = { ...IDENTITY, pivot: c, rot: a };
+    }
+  }
+
+  #endSelectionOp(): void {
+    const op = this.#selOp!;
+    const t = this.drag;
+    this.#selOp = null;
+    this.drag = null;
+    if (op.travel < TAP_PX) {
+      // A tap: on the selection it opens the menu (above its top edge), and nothing moves.
+      if (op.kind === "move") {
+        const top = op.frame.corners.reduce((a, b) => (b.y < a.y ? b : a));
+        const s = pageToScreen(this.inputView, { x: op.frame.centre.x, y: top.y });
+        this.selectionMenuAt = { x: s.x, y: s.y - 8 };
+      }
+      return;
+    }
+    if (t) this.transformSelection(t);
+  }
+
+  /** Moves, scales, turns or flips the selection (one undo step). */
+  transformSelection(t: Transform): boolean {
+    if (this.readonly) return false;
+    const ids = new Set(this.liveSelection);
+    const sel = this.doc.strokes.filter((s) => ids.has(s.id));
+    if (!sel.length) return false;
+    this.doc.edit(transformStrokes(sel, t));
+    this.#changed();
+    this.#lassoDone();
+    return true;
+  }
+
+  /** Mirrors the selection left-right ("x") or top-bottom ("y") about its centre. */
+  flipSelection(axis: "x" | "y"): boolean {
+    const b = this.selectionRest;
+    if (!b) return false;
+    return this.transformSelection({ ...IDENTITY, pivot: { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 }, flipX: axis === "x", flipY: axis === "y" });
+  }
+
   #insideSelection(p: Vec): boolean {
     const b = this.selectionRest;
     if (!b) return false;
@@ -773,6 +886,7 @@ export class NotebookController {
   #start(t: Gesture, s: RawSample): void {
     this.input.freeze();
     this.inGesture = true;
+    this.selectionMenuAt = null;
     if ((t === "shape" || t === "lasso") && this.#startShapeEdit(s, t)) return;
     if (t === "shape") {
       this.#snapPts = this.#shapeTool?.snap ? inkPoints(this.doc.strokes) : [];
@@ -797,8 +911,8 @@ export class NotebookController {
         this.eraseView = this.doc.strokes;
         this.#cutAlong([s]);
       } else this.erasing = new Set(eraserHits(this.prepared, this.#eraserPath, this.eraserRadius));
-    } else if (this.liveSelection.length && this.#insideSelection(s)) {
-      this.drag = { start: s, dx: 0, dy: 0 };
+    } else if (this.#startSelectionOp(s)) {
+      // Moving, scaling or turning the selection.
     } else {
       this.selection = [];
       this.applyId = null;
@@ -856,8 +970,8 @@ export class NotebookController {
       if (this.eraseView) return this.#cutAlong(segment);
       const hits = eraserHits(this.prepared, segment, this.eraserRadius).filter((id) => !this.erasing.has(id));
       if (hits.length) this.erasing = new Set([...this.erasing, ...hits]);
-    } else if (this.drag) {
-      this.drag = { ...this.drag, dx: last.x - this.drag.start.x, dy: last.y - this.drag.start.y };
+    } else if (this.#selOp) {
+      this.#moveSelectionOp(last);
     } else if (this.lassoPath.length) {
       const a = this.#lassoStart;
       if (isLasso(this.item) && this.item.mode === "rect" && a) {
@@ -900,12 +1014,8 @@ export class NotebookController {
       this.#eraserPath = [];
       this.erasing = new Set();
       if (erased && this.eraser?.backAfter && this.tool === "eraser") this.backToPen();
-    } else if (this.drag) {
-      const moved = this.drag.dx !== 0 || this.drag.dy !== 0;
-      this.doc.move(this.liveSelection, this.drag.dx, this.drag.dy);
-      this.drag = null;
-      this.#changed();
-      if (moved) this.#lassoDone();
+    } else if (this.#selOp) {
+      this.#endSelectionOp();
     } else if (this.lassoPath.length) {
       this.selection = lassoSelect(this.prepared, this.lassoPath);
       this.lassoPath = [];

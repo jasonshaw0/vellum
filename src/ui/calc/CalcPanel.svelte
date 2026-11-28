@@ -25,7 +25,7 @@
   import Icon from "../kit/Icon.svelte";
   import IconButton from "../kit/IconButton.svelte";
   import { NotebookController } from "../notebook/controller.svelte";
-  import { paintNib, paintTools, type OverlayState } from "../notebook/overlays";
+  import { paintNib, paintSelection, paintTools, type OverlayState } from "../notebook/overlays";
   import SheetView, { type SheetPaint } from "../notebook/SheetView.svelte";
   import { overlays } from "../overlay/stack.svelte";
   import type { SettingsStore } from "../settings/store.svelte";
@@ -103,6 +103,7 @@
     eraserRadius: ctl.eraserRadius,
     lassoPath: ctl.lassoPath,
     drag: ctl.drag,
+    frame: ctl.selectionFrame,
     moving: ctl.drag ? ctl.prepared.filter((x) => ctl.liveSelection.includes(x.id)) : [],
     pitch: ctl.pitch,
     advanceZone: 0,
@@ -114,6 +115,7 @@
     return (ctx: CanvasRenderingContext2D, v: Parameters<typeof paintTools>[1]) => {
       paintNib(ctx, v, o);
       paintTools(ctx, v, o);
+      paintSelection(ctx, v, o);
     };
   });
   const view = $derived({ ...ctl.pageT, rect: { ...ctl.pageT.rect, x: 0, y: 0 } });
@@ -297,7 +299,7 @@
   </header>
 
   <div class="area" bind:this={area}>
-    <SheetView {view} sheet={padSheet} prepared={ctl.prepared} version={ctl.docVersion} {paint} live={ctl.live} fade={ctl.fade} selection={ctl.selectionBox} selectionColor={C.oxblood} {overlay} />
+    <SheetView {view} sheet={padSheet} prepared={ctl.prepared} version={ctl.docVersion} {paint} live={ctl.live} fade={ctl.fade} selectionColor={C.oxblood} {overlay} />
     <div class="surface" class:writing={ctl.penWriting && !ctl.overHandle} class:panning={ctl.panHeld} class:grabbing={ctl.pan !== null} bind:this={surface}></div>
     {#each shown as { a, at } (a.key)}
       {@const out = a.result}
