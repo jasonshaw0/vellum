@@ -66,12 +66,12 @@ export class PageSession {
   }
 
   /** One of the note's files (an image, a PDF); null when it is missing. */
-  readAsset(name: string): Promise<Uint8Array | null> {
+  async readAsset(name: string): Promise<Uint8Array | null> {
     return this.store.readBytes(`${this.library.assetDirOf(this.id)}/${name}`);
   }
 
   /** Saves a file beside the note (inside the library's lock). Names are content hashes, so rewriting is harmless. */
-  saveAsset(name: string, data: Uint8Array): Promise<void> {
+  async saveAsset(name: string, data: Uint8Array): Promise<void> {
     return this.library.exclusive(() => this.store.writeBytes(`${this.library.assetDirOf(this.id)}/${name}`, data));
   }
 

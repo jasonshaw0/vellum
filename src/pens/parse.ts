@@ -96,7 +96,8 @@ function parseOne(v: unknown): PenPreset | null {
     builtin: false,
     renderer,
     ink: parseInkField(v, t.ink),
-    size: num(v.size, t.size, 0.5, 100),
+    // Wide limits: a stroke's pen can be scaled with it (×0.05–×20), and must reload as it was.
+    size: num(v.size, t.size, 0.01, 4000),
     opacity: num(v.opacity, t.opacity, 0.05, 1),
     stabiliser: {
       method: parseMethod(stab.method, t.stabiliser.method),
@@ -108,7 +109,7 @@ function parseOne(v: unknown): PenPreset | null {
       minWidthRatio: num(pr.minWidthRatio, t.pressure.minWidthRatio, 0, 1),
       speedInfluence: num(pr.speedInfluence, t.pressure.speedInfluence, -1, 1),
     },
-    taper: { start: num(tp.start, t.taper.start, 0, 200), end: num(tp.end, t.taper.end, 0, 200) },
+    taper: { start: num(tp.start, t.taper.start, 0, 8000), end: num(tp.end, t.taper.end, 0, 8000) },
     cleanup: {
       strength: num(cl.strength, t.cleanup.strength, 0, 1),
       ...flag("hooks", cl.hooks, off ?? t.cleanup.hooks),

@@ -108,6 +108,16 @@ export interface SelectionFrame {
 }
 /** Screen pixels: the turn handle's stem; how near a handle the pen must land; what counts as a tap. */
 const STEM_PX = 28;
+
+/** Where the turn handle sits for a view of this scale (screen px per page unit): a fixed stem on screen. */
+export function rotateHandleAt(f: { corners: Vec[]; centre: Vec }, scale: number): Vec {
+  const top = { x: (f.corners[0]!.x + f.corners[1]!.x) / 2, y: (f.corners[0]!.y + f.corners[1]!.y) / 2 };
+  let ux = top.x - f.centre.x, uy = top.y - f.centre.y;
+  const len = Math.hypot(ux, uy);
+  [ux, uy] = len > 1e-9 ? [ux / len, uy / len] : [0, -1];
+  const stem = STEM_PX / scale;
+  return { x: top.x + ux * stem, y: top.y + uy * stem };
+}
 /** A paste or duplicate in the same note lands this far (page units) down and right. */
 const PASTE_OFFSET = 24;
 /** A pasted picture is at most this share of the page's width. */
@@ -373,12 +383,8 @@ export class NotebookController {
     const t = this.drag ?? IDENTITY;
     const corners = [{ x: b.minX, y: b.minY }, { x: b.maxX, y: b.minY }, { x: b.maxX, y: b.maxY }, { x: b.minX, y: b.maxY }].map((p) => applyPoint(t, p));
     const centre = applyPoint(t, { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 });
-    const top = { x: (corners[0]!.x + corners[1]!.x) / 2, y: (corners[0]!.y + corners[1]!.y) / 2 };
-    let ux = top.x - centre.x, uy = top.y - centre.y;
-    const len = Math.hypot(ux, uy);
-    [ux, uy] = len > 1e-9 ? [ux / len, uy / len] : [0, -1];
-    const stem = STEM_PX / this.inputView.scale;
-    return { corners, centre, rotateHandle: { x: top.x + ux * stem, y: top.y + uy * stem } };
+    // The handle as the pen's view shows it (each view draws its own: overlays.paintSelection).
+    return { corners, centre, rotateHandle: rotateHandleAt({ corners, centre }, this.inputView.scale) };
   }
   get fade(): Set<string> {
     return this.drag ? new Set(this.liveSelection) : this.erasing;
@@ -596,12 +602,6 @@ export class NotebookController {
 
   /** Picks a tool from the case or a key. With strokes selected, a pen only chooses what Apply uses. */
   pick(id: string): void {
-    const t = itemById(this.settings.tools, id);
-    if (t && isPen(t) && this.tool === "lasso" && this.liveSelection.length) {
-      this.applyId = id;
-      this.lastPen = id;
-      return;
-    }
     this.setTool(id);
   }
 
@@ -801,11 +801,16 @@ export class NotebookController {
     const near = (p: Vec) => Math.hypot(p.x - s.x, p.y - s.y) <= r;
     const downScreen = pageToScreen(this.inputView, s);
     const base = { start: { x: s.x, y: s.y }, frame: f, travel: 0, downScreen };
-    if (near(f.rotateHandle)) this.#selOp = { ...base, kind: "rotate", corner: -1 };
+    const scale = this.inputView.scale;
+    const xs = f.corners.map((p) => p.x), ys = f.corners.map((p) => p.y);
+    const small = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * scale < 3 * HANDLE_PX;
+    const inside = this.#insideSelection(s);
+    if (near(rotateHandleAt(f, scale))) this.#selOp = { ...base, kind: "rotate", corner: -1 };
+    else if (small && inside) this.#selOp = { ...base, kind: "move", corner: -1 };
     else {
       const corner = f.corners.findIndex(near);
       if (corner >= 0) this.#selOp = { ...base, kind: "scale", corner };
-      else if (this.#insideSelection(s)) this.#selOp = { ...base, kind: "move", corner: -1 };
+      else if (inside) this.#selOp = { ...base, kind: "move", corner: -1 };
       else return false;
     }
     this.drag = { ...IDENTITY };

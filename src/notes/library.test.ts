@@ -191,3 +191,16 @@ describe("a note's files (images, PDFs)", () => {
     await lib.deletePage(p2.id);
   });
 });
+
+describe("a note's files left behind", () => {
+  it("are found in another notebook and brought to the note on the next load", async () => {
+    const { s, lib, calc, lin, p1 } = await sample();
+    await lib.movePageTo(p1.id, lin.id);
+    // A move that failed half way: the note went, its pictures stayed.
+    await s.writeBytes(assetPath(calc.id, p1.id, "y.png"), new Uint8Array([4, 5]));
+    const again = await load(s);
+    expect(await s.readBytes(assetPath(lin.id, p1.id, "y.png"))).toEqual(new Uint8Array([4, 5]));
+    expect(await s.readBytes(assetPath(calc.id, p1.id, "y.png"))).toBeNull();
+    expect(again.assetDirOf(p1.id)).toBe(`courses/${lin.id}/pages/${p1.id}.assets`);
+  });
+});

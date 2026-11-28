@@ -83,7 +83,7 @@ function parseStroke(v: unknown, legacy: boolean): Stroke | null {
   const raw: RawSample[] = [];
   for (let i = 0; i < flat.length; i += 4) raw.push({ x: flat[i]! * k, y: flat[i + 1]! * k, p: flat[i + 2]!, t: flat[i + 3]! });
   const stroke: Stroke = { id: o.id, raw, pen: restored, seed: typeof o.seed === "number" && Number.isFinite(o.seed) ? o.seed : 1 };
-  if (!legacy && typeof o.hand === "number" && Number.isFinite(o.hand) && o.hand > 0) stroke.hand = round(Math.min(50, Math.max(0.05, o.hand)));
+  if (!legacy && typeof o.hand === "number" && Number.isFinite(o.hand) && o.hand > 0) stroke.hand = round(Math.min(1000, Math.max(0.001, o.hand)));
   // Shapes came after the legacy formats; a damaged one is kept as plain ink.
   const shape = legacy ? null : parseShape(o.shape);
   if (shape) stroke.shape = shape;

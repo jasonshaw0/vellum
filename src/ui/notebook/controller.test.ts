@@ -12,7 +12,8 @@ import { parseSettings } from "../../settings/parse";
 import type { Settings } from "../../settings/types";
 import { lineOf } from "../../view/zoomBox";
 import { pageToScreen } from "../../view/mapper";
-import { NotebookController, STORAGE } from "./controller.svelte";
+import { NotebookController, STORAGE, rotateHandleAt } from "./controller.svelte";
+import { readPage, serializePage } from "../../doc/serialize";
 
 // Geometry without Path2D, so strokes can be hit-tested in node.
 const prepare = (s: { raw: RawSample[]; pen: PenPreset; seed: number; id?: string }, final: boolean): PreparedStroke => ({
@@ -297,14 +298,14 @@ describe("NotebookController", () => {
     expect(t.c.liveSelection).toHaveLength(0);
   });
 
-  it("with strokes selected, a pen chooses what Apply uses instead of switching tools", () => {
+  it("with strokes selected, picking a pen takes it in hand; Restyle redraws with a chosen pen", () => {
     penStroke(t.c, [stripPoint(t.c, 0.3, 0.6), stripPoint(t.c, 0.35, 0.65)]);
     t.c.run("lasso");
     penStroke(t.c, [stripPoint(t.c, 0.2, 0.2), stripPoint(t.c, 0.5, 0.2), stripPoint(t.c, 0.5, 0.95), stripPoint(t.c, 0.2, 0.95), stripPoint(t.c, 0.2, 0.2)]);
-    t.c.run("slot3");
-    expect(t.c.tool).toBe("lasso");
-    expect(t.c.run("applyPen")).toBe(true);
+    expect(t.c.restyleWith("brush")).toBe(true);
     expect(t.doc.strokes[0]!.pen.ink).toBe("oxblood");
+    t.c.run("slot3");
+    expect(t.c.tool).toBe("brush");
   });
 
   it("keeps the input view frozen while the box moves mid-stroke", () => {
@@ -607,5 +608,58 @@ describe("copy, cut, paste, duplicate", () => {
     await b.c.paste();
     const g = b.doc.strokes[0]!.image!;
     expect(b.files.get(g.asset)).toEqual(png);
+  });
+});
+
+describe("fixes from review", () => {
+  const S = (c: NotebookController, p: { x: number; y: number }): [number, number] => {
+    const s = pageToScreen(c.pageT, p);
+    return [s.x, s.y];
+  };
+
+  it("a tiny selection moves when dragged from inside, and a tap on it opens the menu", () => {
+    const t = setup({ strip: false });
+    t.c.run("slot2");
+    penStroke(t.c, [S(t.c, { x: 400, y: 400 }), S(t.c, { x: 403, y: 401 })]);
+    t.c.run("lasso");
+    penStroke(t.c, [S(t.c, { x: 380, y: 380 }), S(t.c, { x: 420, y: 380 }), S(t.c, { x: 420, y: 420 }), S(t.c, { x: 380, y: 420 }), S(t.c, { x: 380, y: 380 })]);
+    expect(t.c.liveSelection).toHaveLength(1);
+    const f = t.c.selectionFrame!;
+    penStroke(t.c, [S(t.c, f.centre), S(t.c, { x: f.centre.x + 0.1, y: f.centre.y })]);
+    expect(t.c.selectionMenuAt).not.toBeNull();
+    const x0 = t.doc.strokes[0]!.raw[0]!.x;
+    penStroke(t.c, [S(t.c, f.centre), S(t.c, { x: f.centre.x + 30, y: f.centre.y + 30 })]);
+    expect(t.doc.strokes[0]!.raw[0]!.x).toBeCloseTo(x0 + 30, 3);
+    expect(t.doc.strokes[0]!.pen.size).toBeCloseTo(t.c.penFor("fineliner").size, 6);
+  });
+
+  it("the turn handle is where the view shows it: its stem is a fixed length on screen in each view", () => {
+    const t = setup({ strip: false });
+    t.c.run("slot2");
+    penStroke(t.c, [S(t.c, { x: 300, y: 400 }), S(t.c, { x: 400, y: 400 })]);
+    t.c.run("lasso");
+    penStroke(t.c, [S(t.c, { x: 250, y: 350 }), S(t.c, { x: 450, y: 350 }), S(t.c, { x: 450, y: 450 }), S(t.c, { x: 250, y: 450 }), S(t.c, { x: 250, y: 350 })]);
+    const f = t.c.selectionFrame!;
+    for (const scale of [0.5, 1, 4]) {
+      const h = rotateHandleAt(f, scale);
+      const top = { x: (f.corners[0]!.x + f.corners[1]!.x) / 2, y: (f.corners[0]!.y + f.corners[1]!.y) / 2 };
+      expect(Math.hypot(h.x - top.x, h.y - top.y) * scale).toBeCloseTo(28, 6);
+    }
+  });
+
+  it("ink scaled far down or up keeps its look after saving and reopening", () => {
+    const t = setup({ strip: false });
+    t.c.run("slot2");
+    penStroke(t.c, [S(t.c, { x: 300, y: 400 }), S(t.c, { x: 400, y: 400 })]);
+    t.c.run("lasso");
+    penStroke(t.c, [S(t.c, { x: 250, y: 350 }), S(t.c, { x: 450, y: 350 }), S(t.c, { x: 450, y: 450 }), S(t.c, { x: 250, y: 450 }), S(t.c, { x: 250, y: 350 })]);
+    for (const scale of [0.05, 20]) {
+      t.c.transformSelection({ pivot: { x: 350, y: 400 }, scale, rot: 0, flipX: false, flipY: false, dx: 0, dy: 0 });
+      const r = readPage(serializePage(t.doc.toPage()), "n1");
+      expect(r.kind).toBe("ok");
+      const back = r.kind === "ok" ? r.page.strokes[0]! : null;
+      expect(back!.pen.size).toBeCloseTo(t.doc.strokes[0]!.pen.size, 6);
+      expect(back!.hand).toBeCloseTo(t.doc.strokes[0]!.hand!, 2);
+    }
   });
 });

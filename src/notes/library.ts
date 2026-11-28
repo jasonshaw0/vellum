@@ -391,7 +391,31 @@ export class Library {
       else rootChanged = true;
     }
     await this.#splitDuplicates();
+    await this.#gatherAssets();
     if (rootChanged) await this.#writeRoot();
+  }
+
+  /**
+   * A note's files folder found in another notebook (a move that failed half way) is moved to
+   * where the note is. One that already has a folder keeps it; the stray stays put.
+   */
+  async #gatherAssets(): Promise<void> {
+    const owner = new Map<string, string>();
+    for (const c of this.#courses) for (const p of c.pages) owner.set(p.id, c.id);
+    for (const c of this.#courses) {
+      if (c.readonly) continue;
+      for (const e of await this.store.list(pagesDir(c.id))) {
+        if (!e.dir || !e.name.endsWith(".assets")) continue;
+        const pid = e.name.slice(0, -".assets".length);
+        const home = owner.get(pid);
+        if (!home || home === c.id) continue;
+        try {
+          await this.store.move(assetDir(c.id, pid), assetDir(home, pid));
+        } catch {
+          // The note's own folder exists, or the move failed: leave both for now.
+        }
+      }
+    }
   }
 
   /**

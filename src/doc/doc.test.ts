@@ -137,9 +137,9 @@ describe("serialization", () => {
       expect(r.kind === "ok" && r.page.strokes[0]!.hand).toBeUndefined();
     }
     const j = JSON.parse(serializePage({ id: "p", size: "a4", sheets: 1, strokes: [stroke("A")] }));
-    j.strokes[0].hand = 900;
+    j.strokes[0].hand = 90000;
     const r = readPage(JSON.stringify(j), "p");
-    expect(r.kind === "ok" && r.page.strokes[0]!.hand).toBe(50);
+    expect(r.kind === "ok" && r.page.strokes[0]!.hand).toBe(1000);
   });
 
   it("keeps engine 2 on a stroke's pen snapshot", () => {

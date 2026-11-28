@@ -21,9 +21,9 @@ describe("built-in presets", () => {
 
 describe("parsePresets", () => {
   it("fills missing fields from the matching built-in and clamps values", () => {
-    const [p] = parsePresets([{ renderer: "outline", size: 999 }]);
+    const [p] = parsePresets([{ renderer: "outline", size: 99999 }]);
     const outline = BUILTINS.find((b) => b.renderer === "outline")!;
-    expect(p!.size).toBe(100);
+    expect(p!.size).toBe(4000);
     expect(p!.stabiliser).toEqual(outline.stabiliser);
     expect(p!.builtin).toBe(false);
   });

@@ -1,6 +1,7 @@
 // Tool feedback painted over the page and the strip, in page units, in theme colours:
 // the strip's frame on the page, the nib cursor, the lasso path, the eraser ring...
 import type { Transform } from "../../doc/transform";
+import { rotateHandleAt } from "./controller.svelte";
 import type { Vec } from "../../engine/types";
 import { paintPrepared, type PreparedStroke } from "../../render/prepared";
 import { COLORS, type Theme } from "../../styles/tokens";
@@ -89,6 +90,8 @@ export function paintSelection(ctx: CanvasRenderingContext2D, v: ViewTransform, 
   const c = COLORS[s.theme];
   const px = 1 / v.scale;
   const [tl, tr] = f.corners;
+  // A fixed stem on screen in this view (the strip magnifies, the page doesn't).
+  const handle = rotateHandleAt(f, v.scale);
   ctx.save();
   ctx.strokeStyle = c.oxblood;
   ctx.lineWidth = 1.25 * px;
@@ -101,12 +104,12 @@ export function paintSelection(ctx: CanvasRenderingContext2D, v: ViewTransform, 
   // The stem up to the turn handle, from the middle of the top edge.
   ctx.beginPath();
   ctx.moveTo((tl!.x + tr!.x) / 2, (tl!.y + tr!.y) / 2);
-  ctx.lineTo(f.rotateHandle.x, f.rotateHandle.y);
+  ctx.lineTo(handle.x, handle.y);
   ctx.stroke();
   ctx.lineWidth = 1.5 * px;
   ctx.fillStyle = s.paper;
   ctx.beginPath();
-  ctx.arc(f.rotateHandle.x, f.rotateHandle.y, 6 * px, 0, Math.PI * 2);
+  ctx.arc(handle.x, handle.y, 6 * px, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   // Square corner handles (scale evenly).
