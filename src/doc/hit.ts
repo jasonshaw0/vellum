@@ -5,6 +5,8 @@ import { distanceToSegment } from "../engine/vec";
 export interface HitTarget {
   id: string;
   geom: StrokeGeometry;
+  /** An image: the eraser takes it only when it passes inside this outline. */
+  poly?: Vec[];
 }
 
 function segmentDistance(p: Vec, path: Vec[]): number {
@@ -32,7 +34,7 @@ export function eraserHits(targets: HitTarget[], path: Vec[], radius: number): s
   if (path.length === 0) return [];
   const box = pathBox(path, radius);
   return targets
-    .filter((t) => overlaps(t.geom.bbox, box) && t.geom.points.some((p) => segmentDistance(p, path) <= radius + p.w / 2))
+    .filter((t) => overlaps(t.geom.bbox, box) && (t.poly ? path.some((p) => pointInPolygon(p, t.poly!)) : t.geom.points.some((p) => segmentDistance(p, path) <= radius + p.w / 2)))
     .map((t) => t.id);
 }
 

@@ -12,10 +12,11 @@ import type { InkRef } from "../ink/inks";
 import type { PenPreset } from "../pens/types";
 import type { Stroke } from "./types";
 
-export type ShapeKind = "line" | "arrow" | "rect" | "ellipse";
+/** "axes" are drawn by the axes feature; until then they are kept and outlined like a box. */
+export type ShapeKind = "line" | "arrow" | "rect" | "ellipse" | "axes";
 export type ShapeFill = "none" | "tint";
 export const SHAPE_KINDS: readonly ShapeKind[] = ["line", "arrow", "rect", "ellipse"];
-export const SHAPE_LABELS: Record<ShapeKind, string> = { line: "Line", arrow: "Arrow", rect: "Rectangle", ellipse: "Ellipse" };
+export const SHAPE_LABELS: Record<ShapeKind, string> = { line: "Line", arrow: "Arrow", rect: "Rectangle", ellipse: "Ellipse", axes: "Axes" };
 
 export interface Shape {
   kind: ShapeKind;
@@ -24,6 +25,10 @@ export interface Shape {
   b: Vec;
   /** "tint": a light wash of the ink inside a rectangle or ellipse. */
   fill: ShapeFill;
+  /** Rectangle and ellipse: turned this far (radians) about the box's centre. */
+  rot?: number;
+  /** Axes: their ranges and marks (owned by the axes feature; kept as read). */
+  axes?: Record<string, unknown>;
 }
 
 /** How strong the tint fill is. */
@@ -59,6 +64,17 @@ export const shapePenMm = (ink: InkRef, mm: number) => shapePen(ink, mmToUnits(m
 
 const box = (s: Shape) => ({ x0: Math.min(s.a.x, s.b.x), y0: Math.min(s.a.y, s.b.y), x1: Math.max(s.a.x, s.b.x), y1: Math.max(s.a.y, s.b.y) });
 
+/** `p` turned by `rot` radians about `c`. */
+export function rotateAbout(p: Vec, c: Vec, rot: number): Vec {
+  if (!rot) return p;
+  const cos = Math.cos(rot), sin = Math.sin(rot);
+  const dx = p.x - c.x, dy = p.y - c.y;
+  return { x: c.x + dx * cos - dy * sin, y: c.y + dx * sin + dy * cos };
+}
+const centreOf = (s: Shape): Vec => ({ x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 });
+/** A box shape's points in place: turned by its rot. */
+const turned = (s: Shape, pts: Vec[]): Vec[] => (s.rot ? pts.map((p) => rotateAbout(p, centreOf(s), s.rot!)) : pts);
+
 /** The arrowhead's two barbs, at `b`. */
 export function arrowHead(s: Shape, size: number): [Vec, Vec] {
   const len = Math.max(12, 5 * size);
@@ -77,15 +93,16 @@ export function shapeLines(s: Shape, size: number): Vec[][] {
       const [h1, h2] = arrowHead(s, size);
       return [[s.a, s.b], [h1, s.b, h2]];
     }
-    case "rect": {
+    case "rect":
+    case "axes": {
       const { x0, y0, x1, y1 } = box(s);
-      return [[{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }, { x: x0, y: y0 }]];
+      return [turned(s, [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }, { x: x0, y: y0 }])];
     }
     case "ellipse": {
       const { x0, y0, x1, y1 } = box(s);
       const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = (x1 - x0) / 2, ry = (y1 - y0) / 2;
       const n = Math.max(24, Math.min(160, Math.round((rx + ry) / 2)));
-      return [Array.from({ length: n + 1 }, (_, i) => ({ x: cx + rx * Math.cos((i / n) * 2 * Math.PI), y: cy + ry * Math.sin((i / n) * 2 * Math.PI) }))];
+      return [turned(s, Array.from({ length: n + 1 }, (_, i) => ({ x: cx + rx * Math.cos((i / n) * 2 * Math.PI), y: cy + ry * Math.sin((i / n) * 2 * Math.PI) })))];
     }
   }
 }
@@ -124,7 +141,7 @@ export function shapeStroke(id: string, s: Shape, pen: PenPreset, seed = 1): Str
 export function shapeHandles(s: Shape): Vec[] {
   if (s.kind === "line" || s.kind === "arrow") return [s.a, s.b];
   const { x0, y0, x1, y1 } = box(s);
-  return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+  return turned(s, [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]);
 }
 
 /** The shape with handle `i` moved to `p` (a box's opposite corner stays put). */
@@ -132,7 +149,13 @@ export function moveHandle(s: Shape, i: number, p: Vec): Shape {
   if (s.kind === "line" || s.kind === "arrow") return i === 0 ? { ...s, a: p } : { ...s, b: p };
   const h = shapeHandles(s);
   const opposite = h[(i + 2) % 4]!;
-  return { ...s, a: opposite, b: p };
+  if (!s.rot) return { ...s, a: opposite, b: p };
+  // Turned: work in the box's own frame (anchored at the opposite corner), then put the new
+  // box back so that corner stays where it is.
+  const local = rotateAbout(p, opposite, -s.rot);
+  const mid = { x: (opposite.x + local.x) / 2, y: (opposite.y + local.y) / 2 };
+  const c = rotateAbout(mid, opposite, s.rot);
+  return { ...s, a: { x: c.x + opposite.x - mid.x, y: c.y + opposite.y - mid.y }, b: { x: c.x + local.x - mid.x, y: c.y + local.y - mid.y } };
 }
 
 export function translateShape(s: Shape, dx: number, dy: number): Shape {
@@ -146,6 +169,7 @@ export function hitShape(s: Shape, size: number, p: Vec, tol: number): boolean {
     for (let i = 1; i < line.length; i++) if (distanceToSegment(p, line[i - 1]!, line[i]!) <= reach) return true;
   }
   if (s.fill === "tint" && (s.kind === "rect" || s.kind === "ellipse")) {
+    p = s.rot ? rotateAbout(p, centreOf(s), -s.rot) : p;
     const { x0, y0, x1, y1 } = box(s);
     if (s.kind === "rect") return p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
     const rx = (x1 - x0) / 2, ry = (y1 - y0) / 2;
@@ -219,6 +243,9 @@ export function parseShape(v: unknown): Shape | null {
   const pt = (x: unknown): Vec | null =>
     Array.isArray(x) && x.length === 2 && x.every((n) => typeof n === "number" && Number.isFinite(n)) ? { x: x[0] as number, y: x[1] as number } : null;
   const a = pt(o.a), b = pt(o.b);
-  if (!SHAPE_KINDS.includes(o.kind as ShapeKind) || !a || !b) return null;
-  return { kind: o.kind as ShapeKind, a, b, fill: o.fill === "tint" ? "tint" : "none" };
+  const kind = o.kind === "axes" ? "axes" : (o.kind as ShapeKind);
+  if ((!SHAPE_KINDS.includes(kind) && kind !== "axes") || !a || !b) return null;
+  const rot = typeof o.rot === "number" && Number.isFinite(o.rot) && o.rot !== 0 && (kind === "rect" || kind === "ellipse") ? o.rot : undefined;
+  const axes = kind === "axes" && typeof o.axes === "object" && o.axes !== null && !Array.isArray(o.axes) ? (o.axes as Record<string, unknown>) : undefined;
+  return { kind, a, b, fill: o.fill === "tint" ? "tint" : "none", ...(rot !== undefined ? { rot } : {}), ...(axes ? { axes } : {}) };
 }

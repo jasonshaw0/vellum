@@ -19,7 +19,7 @@
     onclose(): void;
   }
   let p: Props = $props();
-  const ICONS: Record<ShapeKind, IconName> = { line: "shape-line", arrow: "shape-arrow", rect: "shape-rect", ellipse: "shape-ellipse" };
+  const ICONS: Record<ShapeKind, IconName> = { line: "shape-line", arrow: "shape-arrow", rect: "shape-rect", ellipse: "shape-ellipse", axes: "grid" };
   const fmt = (mm: number) => (mm >= 10 || Number.isInteger(mm) ? String(mm) : mm.toFixed(1));
   const boxy = $derived(p.item.shape === "rect" || p.item.shape === "ellipse");
 </script>

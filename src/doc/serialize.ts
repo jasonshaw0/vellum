@@ -4,6 +4,7 @@
 // Version 3 adds the paper size and sheet count, and named inks in pen snapshots.
 // Versions 1 and 2 were one endless 1600-unit-wide sheet: they open as Infinite paper,
 // scaled to today's 1120-unit page.
+import { parseImage } from "./image";
 import { parseShape } from "./shapes";
 import type { RawSample } from "../engine/types";
 import { isPaperSize, type SheetSpec } from "./sheets";
@@ -31,8 +32,17 @@ const strokeJson = new WeakMap<Stroke, string>();
 function strokeText(s: Stroke): string {
   let t = strokeJson.get(s);
   if (t === undefined) {
-    const shape = s.shape && { kind: s.shape.kind, a: [round(s.shape.a.x), round(s.shape.a.y)], b: [round(s.shape.b.x), round(s.shape.b.y)], fill: s.shape.fill };
-    t = JSON.stringify({ id: s.id, seed: s.seed, pen: s.pen, raw: s.raw.flatMap((q) => [round(q.x), round(q.y), round(q.p), round(q.t)]), ...(s.hand ? { hand: round(s.hand) } : {}), ...(shape ? { shape } : {}) });
+    const shape = s.shape && {
+      kind: s.shape.kind,
+      a: [round(s.shape.a.x), round(s.shape.a.y)],
+      b: [round(s.shape.b.x), round(s.shape.b.y)],
+      fill: s.shape.fill,
+      ...(s.shape.rot ? { rot: s.shape.rot } : {}),
+      ...(s.shape.axes ? { axes: s.shape.axes } : {}),
+    };
+    const g = s.image;
+    const image = g && { asset: g.asset, mime: g.mime, a: [round(g.a.x), round(g.a.y)], b: [round(g.b.x), round(g.b.y)], rot: g.rot, flipX: g.flipX, flipY: g.flipY };
+    t = JSON.stringify({ id: s.id, seed: s.seed, pen: s.pen, raw: s.raw.flatMap((q) => [round(q.x), round(q.y), round(q.p), round(q.t)]), ...(s.hand ? { hand: round(s.hand) } : {}), ...(shape ? { shape } : {}), ...(image ? { image } : {}) });
     strokeJson.set(s, t);
   }
   return t;
@@ -40,7 +50,7 @@ function strokeText(s: Stroke): string {
 
 /** Does the note use anything only version 4 can hold? */
 function needsV4(p: Page): boolean {
-  return !!p.sheetSpecs?.length;
+  return !!p.sheetSpecs?.length || p.strokes.some((s) => s.image || s.shape?.rot || s.shape?.kind === "axes");
 }
 
 export function serializePage(p: Page): string {
@@ -77,6 +87,8 @@ function parseStroke(v: unknown, legacy: boolean): Stroke | null {
   // Shapes came after the legacy formats; a damaged one is kept as plain ink.
   const shape = legacy ? null : parseShape(o.shape);
   if (shape) stroke.shape = shape;
+  const image = legacy ? null : parseImage(o.image);
+  if (image) stroke.image = image;
   return stroke;
 }
 

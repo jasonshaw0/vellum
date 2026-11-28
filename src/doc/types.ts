@@ -1,3 +1,4 @@
+import type { ImageGeom } from "./image";
 import type { RawSample } from "../engine/types";
 import type { PenPreset } from "../pens/types";
 import type { Shape } from "./shapes";
@@ -16,6 +17,8 @@ export interface Stroke {
   hand?: number;
   /** A shape (line, arrow, rectangle, ellipse): drawn from this, its raw samples run along its outline. */
   shape?: Shape;
+  /** An image: drawn from its file; its raw samples run around its outline. */
+  image?: ImageGeom;
 }
 
 /**

@@ -107,3 +107,36 @@ describe("shapes", () => {
     expect(d.strokes[0]!.shape!.b).toEqual({ x: 110, y: 20 });
   });
 });
+
+describe("rotated shapes", () => {
+  const box: Shape = { kind: "rect", a: { x: 0, y: 0 }, b: { x: 100, y: 50 }, fill: "none", rot: Math.PI / 2 };
+  it("a quarter-turned rectangle stands on end about its centre", () => {
+    const raw = shapeRaw(box, 2);
+    const xs = raw.map((p) => p.x), ys = raw.map((p) => p.y);
+    expect(Math.min(...xs)).toBeCloseTo(25, 6);
+    expect(Math.max(...xs)).toBeCloseTo(75, 6);
+    expect(Math.min(...ys)).toBeCloseTo(-25, 6);
+    expect(Math.max(...ys)).toBeCloseTo(75, 6);
+  });
+  it("hits its turned edge, not where its corner used to be", () => {
+    expect(hitShape(box, 2, { x: 25, y: 10 }, 1)).toBe(true);
+    expect(hitShape(box, 2, { x: 0, y: 0 }, 1)).toBe(false);
+  });
+  it("tinted: inside follows the turn", () => {
+    const t: Shape = { ...box, fill: "tint" };
+    expect(hitShape(t, 2, { x: 50, y: -15 }, 0)).toBe(true);
+    expect(hitShape(t, 2, { x: 90, y: 25 }, 0)).toBe(false);
+  });
+  it("its handles are the turned corners, and dragging one keeps the opposite corner", () => {
+    const h = shapeHandles(box);
+    const moved = moveHandle(box, 2, { x: h[2]!.x + 10, y: h[2]!.y + 10 });
+    const h2 = shapeHandles(moved);
+    expect(h2[0]!.x).toBeCloseTo(h[0]!.x, 6);
+    expect(h2[0]!.y).toBeCloseTo(h[0]!.y, 6);
+    expect(moved.rot).toBe(box.rot);
+  });
+  it("keeps its turn in a file", () => {
+    expect(parseShape({ kind: "rect", a: [0, 0], b: [100, 50], fill: "none", rot: 0.25 })?.rot).toBe(0.25);
+    expect(parseShape({ kind: "rect", a: [0, 0], b: [100, 50], fill: "none", rot: "x" })?.rot).toBeUndefined();
+  });
+});

@@ -5,6 +5,7 @@
 // piece re-run through them would not land exactly where its part of the stroke was. The
 // pieces therefore keep the samples as they were after that step ("settled") and a copy of
 // the pen with both switched off; a cut end loses its taper, an original end keeps it.
+import { isObject } from "./image";
 import { steadied } from "../engine/pipeline";
 import type { RawSample, Vec } from "../engine/types";
 import { distanceToSegment } from "../engine/vec";
@@ -48,7 +49,7 @@ export function settle(s: Stroke): { raw: RawSample[]; pen: PenPreset } {
  * ids from `newId`.
  */
 export function eraseStroke(s: Stroke, path: Vec[], radius: number, newId: () => string): Stroke[] | null {
-  if (path.length === 0 || s.raw.length === 0) return null;
+  if (path.length === 0 || s.raw.length === 0 || isObject(s)) return null;
   // The eraser takes ink it overlaps: the centreline within its radius plus some of the width.
   const reach = radius + s.pen.size / 4;
   const { raw, pen } = settle(s);
