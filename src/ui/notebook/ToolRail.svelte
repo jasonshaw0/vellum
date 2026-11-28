@@ -1,7 +1,7 @@
 <script lang="ts" module>
   const ROW = 46;
-  /** The pocket's height for `n` tools (plus the add button under them). */
-  const pocketHeight = (n: number) => n * ROW + 12 + 34;
+  /** The pocket's height for `n` tools (plus the add and remove buttons under them). */
+  const pocketHeight = (n: number) => n * ROW + 12 + 64;
   /** The case's height at 1× for `n` tools (the screen shrinks it to fit a short window). */
   export function railHeight(n: number): number {
     return 8 + pocketHeight(n) + 20 + 86 + 22 + 180 + 14;
@@ -10,8 +10,8 @@
 
 <script lang="ts">
   // The leather tool case on the left: the tools lying in a pocket with their tips towards
-  // the page, as many as you like (+ adds one; right-click a tool to duplicate, move or
-  // remove it). The tool in hand slides out over a lit band; pressing it again opens the
+  // the page, as many as you like (+ adds one; the trash button puts a × on each tool to
+  // take it out; right-click a tool to duplicate, move or remove it). The tool in hand slides out over a lit band; pressing it again opens the
   // Pen Lab (a pen) or its options (eraser, lasso). Below: the width stepper and the inks,
   // set into the leather.
   import { caseInks, inkCss, inkLabel, type InkRef } from "../../ink/inks";
@@ -37,8 +37,12 @@
     onmenu(id: string, el: HTMLElement): void;
     /** The add button: which tool to add. */
     onadd(el: HTMLElement): void;
+    /** Removing tools: each shows a × and pressing it takes it out of the case. */
+    editing: boolean;
+    onedit(on: boolean): void;
+    onremove(id: string): void;
   }
-  let { tools, applyId, onpick, onink, onwidth, oncustomink, onlab, onoptions, onmenu, onadd }: Props = $props();
+  let { tools, applyId, onpick, onink, onwidth, oncustomink, onlab, onoptions, onmenu, onadd, editing, onedit, onremove }: Props = $props();
 
   const shown: ToolItem = $derived((applyId ? itemById(tools, applyId) : undefined) ?? activeItem(tools));
   const n = $derived(tools.items.length);
@@ -54,7 +58,9 @@
     return hasInk(t) ? `${base} · ${fmt(t.mm)} mm · ${inkLabel(t.ink)}` : base;
   };
   function press(t: ToolItem, el: HTMLElement) {
-    if (t.id !== shown.id) onpick(t.id);
+    if (editing) {
+      if (n > 1) onremove(t.id);
+    } else if (t.id !== shown.id) onpick(t.id);
     else if (isPen(t)) onlab(t.id);
     else onoptions(t.id, el);
   }
@@ -76,14 +82,21 @@
   </div>
   <ol class="pens" style:height="{pocketH + 10}px">
     {#each tools.items as t, i (t.id)}
-      <li style:top="{12 + ROW * i}px">
+      <li style:top="{12 + ROW * i}px" class:editing>
         <button
           type="button"
           class="pen"
-          class:out={shown.id === t.id}
-          aria-pressed={shown.id === t.id}
-          aria-label={label(t, i)}
-          title={shown.id === t.id ? `${label(t, i)} — press again for ${isPen(t) ? "the Pen Lab" : "its options"} · right-click for more` : `${label(t, i)} · right-click for more`}
+          class:out={!editing && shown.id === t.id}
+          aria-pressed={editing ? undefined : shown.id === t.id}
+          aria-label={editing ? `Remove ${itemLabel(tools, t)}` : label(t, i)}
+          disabled={editing && n <= 1}
+          title={editing
+            ? n > 1
+              ? `Remove ${itemLabel(tools, t)} from the case`
+              : "The case keeps at least one tool"
+            : shown.id === t.id
+              ? `${label(t, i)} — press again for ${isPen(t) ? "the Pen Lab" : "its options"} · right-click for more`
+              : `${label(t, i)} · right-click for more`}
           onclick={(e) => press(t, e.currentTarget)}
           oncontextmenu={(e) => {
             e.preventDefault();
@@ -92,13 +105,26 @@
         >
           <ToolGlyph kind={t.kind} orientation="right" length={168} />
         </button>
+        {#if editing && n > 1}<span class="x" aria-hidden="true"><Icon name="close" size={10} /></span>{/if}
       </li>
     {/each}
   </ol>
   <!-- The flap over the pens' ends. -->
   <div class="lip" aria-hidden="true" style:height="{pocketH + 4}px"></div>
-  <button type="button" class="add" style:top="{12 + ROW * n}px" aria-label="Add a tool" title="Add a tool" aria-haspopup="menu" onclick={(e) => onadd(e.currentTarget)}>
+  <button type="button" class="add" style:top="{12 + ROW * n}px" aria-label="Add a tool" title="Add a tool" aria-haspopup="menu" disabled={editing} onclick={(e) => onadd(e.currentTarget)}>
     <Icon name="plus" size={14} />
+  </button>
+  <button
+    type="button"
+    class="add edit"
+    class:on={editing}
+    style:top="{12 + ROW * n + 31}px"
+    aria-pressed={editing}
+    aria-label={editing ? "Done removing tools" : "Remove tools"}
+    title={editing ? "Done (Esc)" : "Remove tools"}
+    onclick={() => onedit(!editing)}
+  >
+    <Icon name={editing ? "check" : "trash"} size={13} />
   </button>
 
   <hr style:top="{stepTop - 10}px" />
@@ -240,10 +266,58 @@
     background: none;
     color: var(--leather-muted);
   }
-  .add:hover {
+  .add:hover:not(:disabled) {
     color: var(--leather-ink);
     border-style: solid;
     background: var(--leather-raised);
+  }
+  .add:disabled {
+    opacity: 0.35;
+  }
+  .edit.on {
+    border: 1px solid var(--oxblood);
+    background: var(--oxblood);
+    color: var(--paper);
+  }
+  .edit.on:hover {
+    background: var(--oxblood);
+    color: var(--paper);
+  }
+  /* Removing: each tool wobbles a little and wears a ×. */
+  li.editing .pen:not(:disabled) {
+    animation: jiggle 0.5s ease-in-out infinite alternate;
+  }
+  li.editing:nth-child(2n) .pen {
+    animation-delay: -0.25s;
+  }
+  @keyframes jiggle {
+    from {
+      rotate: -0.8deg;
+    }
+    to {
+      rotate: 0.8deg;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    li.editing .pen:not(:disabled) {
+      animation: none;
+    }
+  }
+  .x {
+    position: absolute;
+    /* Just past the flap, on the tool's visible end. */
+    left: 30px;
+    top: 50%;
+    width: 18px;
+    height: 18px;
+    margin-top: -9px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--oxblood);
+    color: var(--paper);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    pointer-events: none;
   }
   hr {
     position: absolute;

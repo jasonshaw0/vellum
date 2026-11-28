@@ -28,6 +28,10 @@
     /** Drag by the grip: the pointer's movement in screen pixels since the press. */
     ondrag(dx: number, dy: number, done: boolean): void;
     onhome(): void;
+    /** Removing tools: each shows a × and pressing it takes it out of the case. */
+    editing: boolean;
+    onedit(on: boolean): void;
+    onremove(id: string): void;
   }
   let p: Props = $props();
 
@@ -41,7 +45,9 @@
   let inks: Anchor | null = $state(null);
 
   function press(t: ToolItem, el: HTMLElement) {
-    if (t.id !== shown.id) p.onpick(t.id);
+    if (p.editing) {
+      if (p.tools.items.length > 1) p.onremove(t.id);
+    } else if (t.id !== shown.id) p.onpick(t.id);
     else if (isPen(t)) p.onlab(t.id);
     else p.onoptions(t.id, el);
   }
@@ -93,9 +99,15 @@
         <button
           type="button"
           class="tool"
-          aria-pressed={shown.id === t.id}
-          aria-label="{itemLabel(p.tools, t)}{i < 9 ? ` (${i + 1})` : ''}"
-          title={shown.id === t.id ? `${itemLabel(p.tools, t)} — press again for ${isPen(t) ? "the Pen Lab" : "its options"}` : `${itemLabel(p.tools, t)}${i < 9 ? ` (${i + 1})` : ""}`}
+          class:editing={p.editing}
+          aria-pressed={p.editing ? undefined : shown.id === t.id}
+          aria-label={p.editing ? `Remove ${itemLabel(p.tools, t)}` : `${itemLabel(p.tools, t)}${i < 9 ? ` (${i + 1})` : ""}`}
+          disabled={p.editing && p.tools.items.length <= 1}
+          title={p.editing
+            ? `Remove ${itemLabel(p.tools, t)} from the case`
+            : shown.id === t.id
+              ? `${itemLabel(p.tools, t)} — press again for ${isPen(t) ? "the Pen Lab" : "its options"}`
+              : `${itemLabel(p.tools, t)}${i < 9 ? ` (${i + 1})` : ""}`}
           onclick={(e) => press(t, e.currentTarget)}
           oncontextmenu={(e) => {
             e.preventDefault();
@@ -103,9 +115,21 @@
           }}
         >
           <span class="peek"><ToolGlyph kind={t.kind} length={70} /></span>
+          {#if p.editing && p.tools.items.length > 1}<span class="x" aria-hidden="true"><Icon name="close" size={9} /></span>{/if}
         </button>
       {/each}
     </div>
+    <button
+      type="button"
+      class="fold edit"
+      class:on={p.editing}
+      aria-pressed={p.editing}
+      aria-label={p.editing ? "Done removing tools" : "Remove tools"}
+      title={p.editing ? "Done (Esc)" : "Remove tools"}
+      onclick={() => p.onedit(!p.editing)}
+    >
+      <Icon name={p.editing ? "check" : "trash"} size={13} />
+    </button>
     <span class="sep" aria-hidden="true"></span>
     <div class="width" role="group" aria-label="Stroke width" class:off={!target}>
       <button type="button" aria-label="Thinner" title="Thinner" disabled={!range || width <= range.min} onclick={() => step(-1)}><Icon name="minus" size={13} /></button>
@@ -281,6 +305,29 @@
   .width button:hover:not(:disabled),
   .fold:hover {
     background: var(--stitch);
+  }
+  .edit.on,
+  .edit.on:hover {
+    background: var(--oxblood);
+    color: var(--paper);
+  }
+  .tool.editing .peek {
+    transform: translateY(9px);
+  }
+  .x {
+    position: absolute;
+    top: 2px;
+    left: 50%;
+    width: 14px;
+    height: 14px;
+    margin-left: -7px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--oxblood);
+    color: var(--paper);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    pointer-events: none;
   }
   .width button:disabled {
     opacity: 0.4;

@@ -208,6 +208,17 @@
         editTools((t) => addItem(t, k, newId()));
       },
     }));
+  // Removing tools from the case: each tool wears a × until Done (or Esc).
+  let editingCase = $state(false);
+  $effect(() => {
+    if (!editingCase) return;
+    // The stack reads its own list when pushing: keep that out of this effect.
+    return untrack(() => overlays.push(() => (editingCase = false), { modal: false }));
+  });
+  function removeTool(id: string) {
+    ctl.router.abort();
+    editTools((x) => removeItem(x, id));
+  }
   function openAdd(el: HTMLElement) {
     toolMenu = { anchor: anchorOf(el), label: "Add a tool", items: addItems() };
   }
@@ -526,6 +537,9 @@
             onoptions={(id, el) => (toolOpts = { id, anchor: anchorOf(el), placement: "right" })}
             onmenu={openToolMenu}
             onadd={openAdd}
+            editing={editingCase}
+            onedit={(on) => (editingCase = on)}
+            onremove={removeTool}
           />
         </div>
       </div>
@@ -572,6 +586,9 @@
           onlab={() => ctl.run("penLab")}
           onoptions={(id, el) => (toolOpts = { id, anchor: anchorOf(el), placement: "above" })}
           onmenu={openToolMenu}
+          editing={editingCase}
+          onedit={(on) => (editingCase = on)}
+          onremove={removeTool}
           onfold={(f) => {
             ctl.dockOpen = !f;
             saveDock();
