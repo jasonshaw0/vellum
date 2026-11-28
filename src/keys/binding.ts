@@ -54,6 +54,8 @@ export const DEFAULT_BINDINGS: KeyBindings = {
   penLab: [b("p")],
   settings: [b(",", { ctrl: true })],
   library: [b("o")],
+  // Unbound to start with; set one in Settings › Keys.
+  calculator: [],
   zoomIn: [b("q"), b("+")],
   zoomOut: [b("e"), b("-")],
   moveLeft: [b("a"), b("ArrowLeft")],

@@ -1,3 +1,4 @@
+mod calc;
 mod notes;
 
 use std::sync::Mutex;
@@ -21,6 +22,11 @@ pub fn run() {
             notes::notes_list,
             notes::notes_move,
             notes::notes_reveal,
+            calc::calc_key_status,
+            calc::calc_key_set,
+            calc::calc_key_clear,
+            calc::calc_key_test,
+            calc::calc_read,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Vellum");

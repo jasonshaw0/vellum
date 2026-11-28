@@ -81,7 +81,7 @@ export interface ControllerDeps {
   /** The note changed: schedule a save. */
   changed(): void;
   /** Opens app-level things (the controller never shows them itself). */
-  open(what: "settings" | "penLab"): void;
+  open(what: "settings" | "penLab" | "calculator"): void;
   /** Builds a drawable stroke; tests pass one that needs no canvas. */
   prepare?: (s: { raw: RawSample[]; pen: PenPreset; seed: number; id?: string }, final: boolean) => PreparedStroke;
   viewport: { w: number; h: number };
@@ -938,6 +938,7 @@ export class NotebookController {
         return true;
       case "settings":
       case "penLab":
+      case "calculator":
         this.router.abort();
         this.#d.open(a);
         return true;

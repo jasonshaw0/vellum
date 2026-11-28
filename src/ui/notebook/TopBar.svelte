@@ -1,7 +1,7 @@
 <script lang="ts">
   // The app header, sitting straight on the desk: wordmark and breadcrumb (with the note's
   // menu), the notebooks sidebar toggle, save status, the writing strip and Focus toggles,
-  // Settings, window controls.
+  // the calculator, Settings, window controls.
   // Its empty space drags the window.
   import WindowControls from "../app/WindowControls.svelte";
   import { dragFromBar } from "../app/window";
@@ -23,6 +23,7 @@
     onfocus(): void;
     onsidebar(): void;
     onsettings(): void;
+    oncalculator(): void;
     onnotemenu(el: HTMLElement): void;
   }
   let p: Props = $props();
@@ -46,6 +47,7 @@
     <IconButton icon="strip" label="Writing strip (M)" pressed={p.strip} onclick={() => p.onstrip(!p.strip)} size={32} />
     <IconButton icon="expand" label="Focus (F)" onclick={p.onfocus} size={32} />
     <span class="vl-divider-v" aria-hidden="true"></span>
+    <IconButton icon="calculator" label="Calculator" onclick={p.oncalculator} size={32} />
     <IconButton icon="sliders" label="Settings" onclick={p.onsettings} size={32} />
     <WindowControls />
   </div>

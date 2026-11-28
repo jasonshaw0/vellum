@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type SectionId = "tools" | "paper" | "writing" | "keys" | "appearance" | "notes";
+  export type SectionId = "tools" | "paper" | "writing" | "keys" | "appearance" | "calculator" | "notes";
 </script>
 
 <script lang="ts">
@@ -13,6 +13,7 @@
   import TextField from "../kit/TextField.svelte";
   import { load, save } from "../storage";
   import AppearanceSection from "./AppearanceSection.svelte";
+  import CalculatorSection from "./CalculatorSection.svelte";
   import KeysSection from "./KeysSection.svelte";
   import NotesSection from "./NotesSection.svelte";
   import PaperSection from "./PaperSection.svelte";
@@ -32,11 +33,12 @@
   let { settings, pens, pensVersion, notesFolder, onchangefolder, onopenlab, onclose }: Props = $props();
 
   const SECTIONS: { id: SectionId; label: string; icon: IconName; intro: string; terms: string[] }[] = [
-    { id: "tools", label: "Tools", icon: "pen", intro: "The seven tools in the case. Ink and width are set from the case; each pen's feel comes from a preset you can tune.", terms: ["pen", "preset", "fountain", "fineliner", "brush", "pencil", "highlighter", "eraser", "lasso", "ink", "width", "pen lab"] },
+    { id: "tools", label: "Tools", icon: "pen", intro: "The tools in the case. Ink and width are set from the case; each pen's feel comes from a preset you can tune.", terms: ["pen", "preset", "fountain", "fineliner", "brush", "pencil", "highlighter", "eraser", "lasso", "ink", "width", "pen lab"] },
     { id: "paper", label: "Paper", icon: "page", intro: "How new and open notes look. Paper and rule colours follow the theme unless you pick one.", terms: ["pattern", "ruled", "grid", "dots", "blank", "colour", "lines", "spacing", "margin", "size", "a4", "letter", "infinite"] },
     { id: "writing", label: "Writing", icon: "writing", intro: "The writing strip: how much it magnifies, how tall it is and when it moves along.", terms: ["strip", "zoom", "magnify", "height", "advance", "lift"] },
     { id: "keys", label: "Keys & buttons", icon: "keyboard", intro: "Every action can be bound to two keys. Tablet keys and pen buttons arrive as key presses, so press one to see what it does.", terms: ACTIONS.map((a) => a.label.toLowerCase()).concat(["shortcut", "tablet", "button", "key"]) },
     { id: "appearance", label: "Appearance", icon: "appearance", intro: "Theme, the pen cursor and the size of buttons and panels.", terms: ["theme", "dark", "light", "cursor", "pen", "dot", "crosshair", "size", "scale"] },
+    { id: "calculator", label: "Calculator", icon: "calculator", intro: "The handwriting calculator reads what you write with Gemini and works it out on this computer.", terms: ["calculator", "gemini", "api", "key", "maths", "math", "solve"] },
     { id: "notes", label: "Notes", icon: "folder", intro: "Where your notes are kept. Backing up this folder backs up everything.", terms: ["folder", "backup", "location", "files"] },
   ];
 
@@ -100,6 +102,8 @@
           <KeysSection {settings} />
         {:else if section === "appearance"}
           <AppearanceSection {settings} />
+        {:else if section === "calculator"}
+          <CalculatorSection />
         {:else}
           <NotesSection folder={notesFolder} onchange={onchangefolder} />
         {/if}

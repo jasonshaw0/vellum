@@ -1,4 +1,6 @@
 node_modules/
+# Calculator engine, copied/fetched by scripts/pyodide.mjs
+public/pyodide/
 dist/
 src-tauri/target/
 src-tauri/gen/
@@ -19,3 +21,7 @@ design/ds/*
 
 # Agent notes for this machine (not published)
 CLAUDE.md
+.env    
+
+dev/
+__pycache__/

@@ -17,6 +17,7 @@
   import Welcome from "./ui/app/Welcome.svelte";
   import type { LibraryAction, NoteMenuAction } from "./notes/actions";
   import Sidebar from "./ui/library/Sidebar.svelte";
+  import CalcPanel from "./ui/calc/CalcPanel.svelte";
   import WritingScreen from "./ui/notebook/WritingScreen.svelte";
   import PenLab from "./ui/penLab/PenLab.svelte";
   import Settings from "./ui/settings/Settings.svelte";
@@ -56,6 +57,8 @@
   let dialog: DialogSpec | null = $state.raw(null);
   /** Settings or the Pen Lab (the Pen Lab is for one tool of the case). */
   let panel: { kind: "settings" } | { kind: "penLab"; tool: string } | null = $state(null);
+  /** The handwriting calculator floats over the notebook and stays open across notes. */
+  let calcOpen = $state(false);
   let prompt: { title: string; label: string; initial: string; confirm: string; submit: (t: string) => void } | null = $state(null);
   /** Bumps when the pens change, so lists of them redraw. */
   let pensVersion = $state(0);
@@ -426,8 +429,9 @@
     }
   }
 
-  function openFromNotebook(what: "settings" | "penLab") {
-    if (what === "settings") panel = { kind: "settings" };
+  function openFromNotebook(what: "settings" | "penLab" | "calculator") {
+    if (what === "calculator") calcOpen = !calcOpen;
+    else if (what === "settings") panel = { kind: "settings" };
     else {
       const tools = settings?.current.tools;
       const active = tools ? activeItem(tools) : null;
@@ -524,6 +528,9 @@
       {/snippet}
     </WritingScreen>
   {/key}
+  {#if calcOpen}
+    <CalcPanel theme={settings.current.appearance.theme} onclose={() => (calcOpen = false)} />
+  {/if}
   {#if panel?.kind === "settings"}
     <Settings
       {settings}

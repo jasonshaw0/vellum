@@ -72,7 +72,7 @@
     savedAt: string;
     /** App-level things cover the notebook (Library, a dialog): keys wait, the pen is a pointer. */
     blocked: boolean;
-    onopen(what: "settings" | "penLab"): void;
+    onopen(what: "settings" | "penLab" | "calculator"): void;
     onnote(a: NoteMenuAction): void;
     /** The notebooks sidebar's contents (the App owns the notebooks). */
     sidebar: Snippet;
@@ -500,6 +500,7 @@
           onfocus={() => ctl.setFocus(true)}
           onsidebar={() => ctl.run("library")}
           onsettings={() => ctl.run("settings")}
+          oncalculator={() => ctl.run("calculator")}
           onnotemenu={(el) => (menu = anchorOf(el))}
         />
       </div>

@@ -22,6 +22,7 @@ export type ActionId =
   | "penLab"
   | "settings"
   | "library"
+  | "calculator"
   | "zoomIn"
   | "zoomOut"
   | "moveLeft"
@@ -85,6 +86,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: "moveDown", label: "Move down", group: "Box" },
   { id: "pan", label: "Pan with pen (hold)", group: "Box", hold: true },
   { id: "library", label: "Notebooks sidebar", group: "App" },
+  { id: "calculator", label: "Calculator", group: "App" },
   { id: "settings", label: "Settings", group: "App" },
   { id: "penLab", label: "Pen Lab", group: "App" },
 ];
