@@ -46,6 +46,7 @@ export const DEFAULT_SETTINGS: Settings = {
   tools: { items: DEFAULT_ITEMS, active: "fountain", sizes: DEFAULT_SIZES, customInks: [] },
   appearance: { theme: "light", cursor: "dot", uiScale: "auto" },
   axes: { ...AXES_STYLE },
+  pdf: { writeOutside: true, margin: "medium" },
 };
 
 export const LIMITS = {

@@ -101,3 +101,14 @@ describe("defaults for new axes", () => {
     expect(s.tools.items[0]).toMatchObject({ shape: "axes" });
   });
 });
+
+describe("PDF import settings", () => {
+  it("default to writing outside the PDF with a medium margin", () => {
+    expect(DEFAULT_SETTINGS.pdf).toEqual({ writeOutside: true, margin: "medium" });
+  });
+  it("keep valid values and replace bad ones", () => {
+    expect(parseSettings({ version: 2, pdf: { writeOutside: false, margin: "large" } }).pdf).toEqual({ writeOutside: false, margin: "large" });
+    expect(parseSettings({ version: 2, pdf: { writeOutside: "yes", margin: "huge" } }).pdf).toEqual(DEFAULT_SETTINGS.pdf);
+    expect(parseSettings({ version: 2 }).pdf).toEqual(DEFAULT_SETTINGS.pdf);
+  });
+});

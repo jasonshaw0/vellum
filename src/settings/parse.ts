@@ -142,6 +142,7 @@ export function parseSettings(json: unknown): Settings {
   const p = obj(root.paper);
   const w = obj(root.writing);
   const a = obj(root.appearance);
+  const pdf = obj(root.pdf);
   const legacyPitch = typeof p.spacing === "number" ? Math.round(p.spacing * LEGACY_SCALE) : undefined;
   return {
     version: 2,
@@ -172,5 +173,9 @@ export function parseSettings(json: unknown): Settings {
       uiScale: a.uiScale === "auto" || a.uiScale === undefined ? "auto" : num(a.uiScale, 1, LIMITS.uiScale),
     },
     axes: parseAxesStyle(root.axes),
+    pdf: {
+      writeOutside: bool(pdf.writeOutside, d.pdf.writeOutside),
+      margin: pdf.margin === "small" || pdf.margin === "medium" || pdf.margin === "large" ? pdf.margin : d.pdf.margin,
+    },
   };
 }

@@ -108,6 +108,15 @@ export interface AppearanceSettings {
   uiScale: "auto" | number;
 }
 
+export type PdfMargin = "small" | "medium" | "large";
+
+/** How new PDF imports are laid out (a note keeps the layout it was imported with). */
+export interface PdfSettings {
+  /** Paper beside each page to write on: right of landscape pages, below portrait ones. */
+  writeOutside: boolean;
+  margin: PdfMargin;
+}
+
 export interface Settings {
   version: 2;
   paper: PaperSettings;
@@ -117,4 +126,5 @@ export interface Settings {
   appearance: AppearanceSettings;
   /** How new axes (the shape tool) look: tick interval, grid, marks, numbers, arrowheads. Axes already drawn keep their own. */
   axes: AxesStyle;
+  pdf: PdfSettings;
 }
