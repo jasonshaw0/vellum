@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildStroke } from "./pipeline";
+import { buildStroke, steadied } from "./pipeline";
+import { HAND_REF } from "./constants";
 import { LINEAR } from "./pressure";
 import { RESAMPLE_SPACING } from "./constants";
 import { distanceToPolyline, hasNaN, line, wave } from "./testing/synth";
@@ -101,5 +102,21 @@ describe("buildStroke", () => {
     };
     expect(median(true)).toBeLessThan(16);
     expect(median(false)).toBeLessThan(4);
+  });
+});
+
+describe("steadied", () => {
+  const raw = line([0, 0], [150, 20], 150, { jitter: 1.5, seed: 9 });
+  const string = rawPen({ stabiliser: { method: { kind: "pulledString", length: 6 }, catchUp: false } });
+  it("engine 2 smooths by what the hand moved on screen", () => {
+    const zoomed = steadied(raw, { ...string, engine: 2 }, { final: false, hand: 2 * HAND_REF });
+    const page = steadied(raw, { ...string, stabiliser: { method: { kind: "pulledString", length: 3 }, catchUp: false } }, { final: false });
+    expect(zoomed).toEqual(page);
+  });
+  it("older pens ignore the hand scale", () => {
+    expect(steadied(raw, string, { final: false, hand: 5 })).toEqual(steadied(raw, string, { final: false }));
+  });
+  it("engine 2 without a hand scale is the reference zoom", () => {
+    expect(steadied(raw, { ...string, engine: 2 }, { final: false })).toEqual(steadied(raw, string, { final: false }));
   });
 });

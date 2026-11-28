@@ -85,3 +85,37 @@ describe("spring", () => {
     expect(zero).toEqual(min);
   });
 });
+
+describe("stabilise at another zoom (scale = hand / HAND_REF)", () => {
+  const raw = line([0, 0], [120, 30], 160, { jitter: 1.5, seed: 4 });
+  const off = (method: StabiliserMethod) => ({ method, catchUp: false });
+  it("pulled string: twice the zoom is half the string, in page units", () => {
+    const a = stabilise(raw, off({ kind: "pulledString", length: 4 }), 2);
+    const b = stabilise(raw, off({ kind: "pulledString", length: 2 }), 1);
+    expect(a).toEqual(b);
+    expect(stabilise(raw, off({ kind: "pulledString", length: 4 }), 1)).toEqual(stabilise(raw, off({ kind: "pulledString", length: 4 })));
+  });
+  it("one euro: reacts to the speed on screen", () => {
+    const m: StabiliserMethod = { kind: "oneEuro", minCutoff: 1, beta: 0.05 };
+    const big = raw.map((q) => ({ ...q, x: q.x * 2, y: q.y * 2 }));
+    const viaPage = stabilise(big, off(m), 1).map((q) => ({ x: q.x / 2, y: q.y / 2 }));
+    const viaScale = stabilise(raw, off(m), 2);
+    viaScale.forEach((q, i) => {
+      expect(q.x).toBeCloseTo(viaPage[i]!.x, 9);
+      expect(q.y).toBeCloseTo(viaPage[i]!.y, 9);
+    });
+  });
+  it("spring and moving average don't depend on zoom", () => {
+    for (const m of [{ kind: "spring", mass: 6, drag: 0.5 }, { kind: "gaussian", sigma: 2 }] as StabiliserMethod[]) {
+      expect(stabilise(raw, off(m), 3)).toEqual(stabilise(raw, off(m), 1));
+    }
+  });
+  it("stays finite at extreme zoom", () => {
+    for (const scale of [0.2, 12, 0, -1, Number.NaN]) {
+      for (const m of ALL) {
+        const out = stabilise(raw, { method: m, catchUp: true }, scale);
+        expect(out.every((q) => Number.isFinite(q.x) && Number.isFinite(q.y))).toBe(true);
+      }
+    }
+  });
+});

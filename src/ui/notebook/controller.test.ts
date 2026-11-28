@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { HAND_REF } from "../../engine/constants";
 import { PageDoc } from "../../doc/pageDoc";
 import { lastLine } from "../../doc/sheets";
 import type { Stroke } from "../../doc/types";
@@ -424,4 +425,3 @@ describe("hand scale reference", () => {
     expect(Math.abs(c.inputView.scale - HAND_REF)).toBeLessThan(0.01);
   });
 });
-import { HAND_REF } from "../../engine/constants";

@@ -21,22 +21,28 @@ export interface StabiliserConfig {
   catchUp: boolean;
 }
 
-export function stabilise(raw: RawSample[], cfg: StabiliserConfig): RawSample[] {
+/**
+ * `scale` is the zoom relative to the one the numbers were tuned at (hand / HAND_REF): the
+ * pulled string and One Euro's speed response then work on screen distances, so writing feels
+ * the same zoomed in or out. 1 (the default) is the behaviour strokes always had.
+ */
+export function stabilise(raw: RawSample[], cfg: StabiliserConfig, scale = 1): RawSample[] {
   if (raw.length <= 1) return raw.map((s) => ({ ...s }));
-  const out = filter(raw, cfg.method);
+  const k = Number.isFinite(scale) && scale > 0 ? Math.min(50, Math.max(0.05, scale)) : 1;
+  const out = filter(raw, cfg.method, k);
   return cfg.catchUp ? catchUp(out, raw[raw.length - 1]!) : out;
 }
 
-function filter(raw: RawSample[], m: StabiliserMethod): RawSample[] {
+function filter(raw: RawSample[], m: StabiliserMethod, k: number): RawSample[] {
   switch (m.kind) {
     case "none":
       return raw.map((s) => ({ ...s }));
     case "oneEuro":
-      return oneEuro(raw, m.minCutoff, m.beta);
+      return oneEuro(raw, m.minCutoff, m.beta * k);
     case "gaussian":
       return gaussian(raw, m.sigma);
     case "pulledString":
-      return pulledString(raw, m.length);
+      return pulledString(raw, m.length / k);
     case "spring":
       return spring(raw, m.mass, m.drag);
   }
