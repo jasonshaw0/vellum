@@ -529,7 +529,7 @@
     </WritingScreen>
   {/key}
   {#if calcOpen}
-    <CalcPanel theme={settings.current.appearance.theme} onclose={() => (calcOpen = false)} />
+    <CalcPanel theme={settings.current.appearance.theme} {settings} {pens} onclose={() => (calcOpen = false)} />
   {/if}
   {#if panel?.kind === "settings"}
     <Settings

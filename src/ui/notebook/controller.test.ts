@@ -246,6 +246,31 @@ describe("NotebookController", () => {
     expect(t.c.tool).toBe("fineliner");
   });
 
+  it("embedded in a panel, writes in the panel's frame with no strip or Focus", () => {
+    const doc = new PageDoc({ id: "calculator", size: "infinite", sheets: 1, strokes: [] });
+    const c = new NotebookController({
+      doc,
+      readonly: false,
+      settings: t.settings,
+      pens: createPresetStore(null),
+      storage: { load: (k) => (k === STORAGE.strip ? "1" : null), save: () => {} },
+      changed: () => {},
+      open: () => {},
+      prepare,
+      viewport: { w: 1440, h: 900 },
+      embedded: true,
+    });
+    c.setFrame({ x: 800, y: 100, w: 500, h: 300 });
+    expect(c.strip).toBe(false);
+    c.run("toggleMode");
+    expect(c.strip).toBe(false);
+    expect(c.layout.pageArea).toEqual({ x: 800, y: 100, w: 500, h: 300 });
+    expect(c.accept(810, 110)).toBe(true);
+    expect(c.accept(700, 110)).toBe(false);
+    penStroke(c, [[850, 150], [950, 160]]);
+    expect(doc.strokes).toHaveLength(1);
+  });
+
   it("clears the current sheet, undoably", () => {
     penStroke(t.c, [stripPoint(t.c, 0.2, 0.6), stripPoint(t.c, 0.4, 0.6)]);
     penStroke(t.c, [stripPoint(t.c, 0.2, 0.7), stripPoint(t.c, 0.4, 0.7)]);

@@ -396,8 +396,8 @@
     if (e.ctrlKey) e.preventDefault();
     if (covered) return;
     const t = e.target as Element | null;
-    // Wheel over the page map scrolls its list instead.
-    if (t?.closest(".map .list")) return;
+    // Wheel over the page map scrolls its list instead; the calculator pans and zooms its own pad.
+    if (t?.closest(".map .list, .calc")) return;
     ctl.wheel(e);
     if (!ctl.strip) e.preventDefault();
   }

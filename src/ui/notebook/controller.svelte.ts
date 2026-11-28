@@ -85,6 +85,11 @@ export interface ControllerDeps {
   /** Builds a drawable stroke; tests pass one that needs no canvas. */
   prepare?: (s: { raw: RawSample[]; pen: PenPreset; seed: number; id?: string }, final: boolean) => PreparedStroke;
   viewport: { w: number; h: number };
+  /**
+   * Embedded in a panel (the calculator): no strip, Focus or sidebar, and the page fills
+   * `frame` (set by the panel, in window coordinates) instead of the desk layout.
+   */
+  embedded?: boolean;
 }
 
 export const STORAGE = {
@@ -111,6 +116,8 @@ export class NotebookController {
   focus = $state(false);
   /** The notebooks sidebar is open (not shown in Focus). */
   sidebar = $state(false);
+  /** Embedded: where the panel's writing area is on screen. */
+  frame: Rect | null = $state.raw(null);
   vw = $state(1440);
   vh = $state(900);
   docVersion = $state(0);
@@ -181,9 +188,9 @@ export class NotebookController {
     this.docVersion = d.doc.version;
     this.vw = d.viewport.w;
     this.vh = d.viewport.h;
-    this.strip = d.storage.load(STORAGE.strip) === "1";
-    this.focus = d.storage.load(STORAGE.focus) === "1";
-    this.sidebar = d.storage.load(STORAGE.sidebar) === "1";
+    this.strip = !d.embedded && d.storage.load(STORAGE.strip) === "1";
+    this.focus = !d.embedded && d.storage.load(STORAGE.focus) === "1";
+    this.sidebar = !d.embedded && d.storage.load(STORAGE.sidebar) === "1";
     const tools = d.settings.current.tools;
     const pen = isPen(activeItem(tools)) ? activeItem(tools) : tools.items.find(isPen);
     if (pen) this.lastPen = pen.id;
@@ -225,6 +232,10 @@ export class NotebookController {
     return s === "auto" ? autoScale(this.vw, this.vh) : s;
   }
   get layout(): DeskLayout {
+    if (this.#d.embedded) {
+      const f = this.frame ?? { x: 0, y: 0, w: 1, h: 1 };
+      return { k: 1, topBar: { x: 0, y: 0, w: 0, h: 0 }, rail: null, nav: null, strip: null, sidebar: null, pageArea: f };
+    }
     return deskLayout({ w: this.vw, h: this.vh }, { strip: this.strip, focus: this.focus, sidebar: this.sidebar }, { stripHeight: this.settings.writing.stripHeight, k: this.k });
   }
   /** The strip's layout: it also shapes the box in the other modes, so the box keeps its shape. */
@@ -360,6 +371,14 @@ export class NotebookController {
   }
 
   // ---------- view ----------
+  /** Embedded: the panel's writing area moved or changed size (window coordinates). */
+  setFrame(r: Rect): void {
+    const f = this.frame;
+    if (f && f.x === r.x && f.y === r.y && f.w === r.w && f.h === r.h) return;
+    this.frame = r;
+    this.#clampView();
+  }
+
   resize(w: number, h: number): void {
     this.vw = w;
     this.vh = h;
@@ -378,7 +397,7 @@ export class NotebookController {
 
   /** Brings the writing strip out or puts it away. */
   setStrip(on: boolean): void {
-    if (on === this.strip) return;
+    if (on === this.strip || this.#d.embedded) return;
     // Finish a stroke in progress where it started.
     this.router.abort();
     this.strip = on;
@@ -389,7 +408,7 @@ export class NotebookController {
   }
 
   setSidebar(on: boolean): void {
-    if (on === this.sidebar) return;
+    if (on === this.sidebar || this.#d.embedded) return;
     this.router.abort();
     this.sidebar = on;
     this.#d.storage.save(STORAGE.sidebar, on ? "1" : "0");
@@ -398,7 +417,7 @@ export class NotebookController {
   }
 
   setFocus(on: boolean): void {
-    if (on === this.focus) return;
+    if (on === this.focus || this.#d.embedded) return;
     this.router.abort();
     this.focus = on;
     if (on) this.dockOpen = true;
@@ -497,7 +516,8 @@ export class NotebookController {
   #clampView(): void {
     const b = this.bounds;
     const area = this.layout.pageArea;
-    const zoom = Math.min(MAX_PAGE_ZOOM, Math.max(MIN_PAGE_ZOOM, this.cam.zoom));
+    // Embedded, the page always fills the panel's width (no empty margins beside it).
+    const zoom = Math.min(MAX_PAGE_ZOOM, Math.max(this.#d.embedded ? 1 : MIN_PAGE_ZOOM, this.cam.zoom));
     const scale = (area.w / PAGE_WIDTH) * zoom;
     const visW = area.w / scale, visH = area.h / scale;
     const x = visW >= PAGE_WIDTH ? -(visW - PAGE_WIDTH) / 2 : Math.min(Math.max(0, this.cam.x), PAGE_WIDTH - visW);
