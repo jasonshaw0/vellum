@@ -5,6 +5,18 @@ import { paintOrder, type PreparedStroke } from "./prepared";
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 describe("the image cache", () => {
+  it("can be waited on (export needs every picture before it draws)", async () => {
+    let loads = 0;
+    const cache = new AssetCache(async (n) => (loads++, n === "a.png" ? new Uint8Array([1]) : null), async () => ({ width: 7 }) as unknown as ImageBitmap);
+    expect(cache.get("a.png", "image/png")).toBeNull();
+    const [a, again, gone] = await Promise.all([cache.whenReady("a.png", "image/png"), cache.whenReady("a.png", "image/png"), cache.whenReady("gone.png", "image/png")]);
+    expect((a as unknown as { width: number }).width).toBe(7);
+    expect(again).toBe(a);
+    expect(gone).toBeNull();
+    expect(loads).toBe(2);
+    expect(await cache.whenReady("a.png", "image/png")).toBe(a);
+  });
+
   it("loads each file once and says when it is ready", async () => {
     let loads = 0, ready = 0;
     const cache = new AssetCache(

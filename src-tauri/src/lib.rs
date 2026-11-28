@@ -1,4 +1,5 @@
 mod calc;
+mod export;
 mod notes;
 
 use std::sync::Mutex;
@@ -24,6 +25,7 @@ pub fn run() {
             notes::notes_list,
             notes::notes_move,
             notes::notes_reveal,
+            export::export_write,
             calc::calc_key_status,
             calc::calc_key_set,
             calc::calc_key_clear,

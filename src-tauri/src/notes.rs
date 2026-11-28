@@ -174,7 +174,7 @@ pub fn notes_write_bytes(dir: State<NotesDir>, request: tauri::ipc::Request) -> 
 }
 
 /// Undoes `encodeURIComponent`.
-fn percent_decode(s: &str) -> Result<String, String> {
+pub(crate) fn percent_decode(s: &str) -> Result<String, String> {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;

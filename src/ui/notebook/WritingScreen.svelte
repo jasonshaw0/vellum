@@ -49,6 +49,7 @@
   import { anchorOf, type Anchor } from "../kit/Popover.svelte";
   import { overlays } from "../overlay/stack.svelte";
   import type { SettingsStore } from "../settings/store.svelte";
+  import { pickFiles } from "../files";
   import { load, save } from "../storage";
   import { NotebookController } from "./controller.svelte";
   import InkPicker from "./InkPicker.svelte";
@@ -241,27 +242,21 @@
     return [
       { label: "Insert image…", icon: "page-plus", disabled: ctl.readonly, onselect: insertImage },
       { label: "Insert or remove space", icon: "space", disabled: ctl.readonly, onselect: () => ctl.startSpace() },
+      { label: "Export PDF…", icon: "page-out", onselect: () => p.onnote({ kind: "exportPdf" }) },
     ];
   }
   function openMore(el: HTMLElement) {
     toolMenu = { anchor: anchorOf(el), label: "More", items: moreItems() };
   }
   /** Picks picture files and places them in the middle of the view. */
-  function insertImage() {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = "image/*";
-    input.multiple = true;
-    input.onchange = async () => {
-      for (const [i, f] of [...(input.files ?? [])].entries()) {
-        const pic = await readPicture(f);
-        if (!pic) continue;
-        const a = ctl.layout.pageArea;
-        const at = screenToPage(ctl.pageT, { x: a.x + a.w / 2 + i * 24, y: a.y + a.h / 2 + i * 24 });
-        await ctl.pasteImage(pic.data, pic.mime, pic.w, pic.h, at);
-      }
-    };
-    input.click();
+  async function insertImage() {
+    for (const [i, f] of (await pickFiles("image/*", true)).entries()) {
+      const pic = await readPicture(f);
+      if (!pic) continue;
+      const a = ctl.layout.pageArea;
+      const at = screenToPage(ctl.pageT, { x: a.x + a.w / 2 + i * 24, y: a.y + a.h / 2 + i * 24 });
+      await ctl.pasteImage(pic.data, pic.mime, pic.w, pic.h, at);
+    }
   }
   function openAdd(el: HTMLElement) {
     toolMenu = { anchor: anchorOf(el), label: "Add a tool", items: addItems() };
@@ -387,6 +382,7 @@
       disabled: ctl.readonly || p.courses.length < 2,
       submenu: p.courses.filter((c) => c.id !== p.course.id && !c.readonly).map((c) => ({ label: c.name, icon: "book" as const, onselect: () => p.onnote({ kind: "moveTo", courseId: c.id }) })),
     },
+    { label: "Export PDF…", icon: "page-out", onselect: () => p.onnote({ kind: "exportPdf" }) },
     ...(isTauri() ? [{ label: "Show in notes folder", icon: "folder-open" as const, onselect: () => p.onnote({ kind: "reveal" }) }] : []),
     { label: "Delete note", icon: "trash", danger: true, divider: true, disabled: ctl.readonly, onselect: () => p.onnote({ kind: "delete" }) },
   ]);

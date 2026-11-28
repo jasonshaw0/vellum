@@ -8,6 +8,8 @@ const decodeBitmap = async (bytes: Uint8Array, mime: string): Promise<Decoded> =
 export class AssetCache {
   #ready = new Map<string, Decoded>();
   #tried = new Set<string>();
+  /** Loads under way, so a wait shares the load already started. */
+  #loading = new Map<string, Promise<void>>();
   #version = 0;
   #listeners = new Set<() => void>();
 
@@ -40,13 +42,26 @@ export class AssetCache {
   get(name: string, mime: string): Decoded | null {
     const hit = this.#ready.get(name);
     if (hit) return hit;
-    if (!this.#tried.has(name)) {
-      this.#tried.add(name);
-      void this.load(name)
-        .then((bytes) => (bytes ? this.#decode(name, bytes, mime) : undefined))
-        .catch(() => undefined);
-    }
+    if (!this.#tried.has(name)) this.#start(name, mime);
     return null;
+  }
+
+  /** The picture once its file is read and decoded; null when it is missing or broken. */
+  async whenReady(name: string, mime: string): Promise<Decoded | null> {
+    const hit = this.#ready.get(name);
+    if (hit) return hit;
+    await (this.#loading.get(name) ?? this.#start(name, mime));
+    return this.#ready.get(name) ?? null;
+  }
+
+  #start(name: string, mime: string): Promise<void> {
+    this.#tried.add(name);
+    const p = this.load(name)
+      .then((bytes) => (bytes ? this.#decode(name, bytes, mime) : undefined))
+      .catch(() => undefined)
+      .finally(() => this.#loading.delete(name));
+    this.#loading.set(name, p);
+    return p;
   }
 
   /** Bytes already in hand (just pasted): decode without reading the file. */

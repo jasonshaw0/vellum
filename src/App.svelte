@@ -25,6 +25,11 @@
   import { activeItem, dropMissingPresets, isPen } from "./tools/slots";
   import { pageFile } from "./notes/paths";
   import { load, save } from "./ui/storage";
+  import { pickFiles } from "./ui/files";
+  import { importPdf } from "./notes/importPdf";
+  import { pdfError, pdfPages } from "./render/pdf";
+  import { exportNotePdf } from "./export/exportNote";
+  import { COLORS, FONTS } from "./styles/tokens";
 
   const host = createFolderHost();
   const lastPageKey = (folder: string) => `vellum.lastPage.${folder}`;
@@ -355,6 +360,22 @@
           await openPage(p.id);
           return;
         }
+        case "importPdf": {
+          const [file] = await pickFiles(".pdf,application/pdf");
+          if (!file) return;
+          const s = settings!.current;
+          const data = new Uint8Array(await file.arrayBuffer());
+          const p = await importPdf(lib, a.courseId, { name: file.name, data }, { size: s.paper.size, pdf: s.pdf }, async (bytes, asset) => {
+            try {
+              return await pdfPages.pageSizes(bytes, asset);
+            } catch (e) {
+              throw new Error(`Couldn't import “${file.name}”: ${pdfError(e)}.`);
+            }
+          });
+          libVersion++;
+          await openPage(p.id);
+          return;
+        }
         case "renamePage":
           await lib.renamePage(a.id, a.title);
           break;
@@ -402,6 +423,8 @@
         return libraryAction({ kind: "duplicatePage", id: f.page.id });
       case "moveTo":
         return libraryAction({ kind: "movePageTo", id: f.page.id, courseId: a.courseId });
+      case "exportPdf":
+        return exportPdf(page, f.page.title);
       case "reveal":
         try {
           await invoke("notes_reveal", { path: pageFile(f.course.id, f.page.id) });
@@ -426,6 +449,46 @@
           ],
         };
         return;
+    }
+  }
+
+  // ---------- Export PDF… ----------
+  async function exportPdf(session: PageSession, title: string) {
+    const s = settings!.current;
+    const L = COLORS.light;
+    let cancelled = false;
+    const progress = (done: number, total: number) => {
+      // The save dialog comes next: this one goes before it.
+      if (done >= total) {
+        dialog = null;
+        return;
+      }
+      dialog = {
+        title: "Exporting PDF",
+        message: `Drawing sheet ${done + 1} of ${total}…`,
+        buttons: [{ label: "Cancel", onclick: () => ((cancelled = true), (dialog = null)) }],
+      };
+    };
+    try {
+      await exportNotePdf(
+        session.doc,
+        title,
+        {
+          // Light paper whatever the theme; a fixed paper or rule colour is kept, as on screen.
+          spec: { pattern: s.paper.pattern, pitch: s.paper.pitch, marginLine: s.paper.marginLine, lineStrength: s.paper.lineStrength },
+          colors: {
+            paper: s.paper.paperColor === "auto" ? L.paper : s.paper.paperColor,
+            rule: s.paper.lineColor === "auto" ? L.rule : s.paper.lineColor,
+            margin: L["rule-margin"],
+            eyebrow: L.oxblood,
+            folio: L["ui-muted"],
+          },
+          fonts: { ui: FONTS.ui, serif: FONTS.serif },
+        },
+        { onprogress: progress, cancelled: () => cancelled },
+      );
+    } catch (e) {
+      info("Couldn't export the PDF", e instanceof Error && !("code" in e) ? e.message : `It couldn't be saved: ${errorReason(e)}.`);
     }
   }
 
