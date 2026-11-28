@@ -96,6 +96,33 @@ describe("PageDoc", () => {
 });
 
 describe("serialization", () => {
+  it("keeps a PDF note's sheet specs and writes it as v4; plain notes stay v3", () => {
+    const sheetSpecs = [{ h: 630, pdf: { asset: "abc.pdf", page: 0, rect: { x: 0, y: 0, w: 1000, h: 630 } } }, { h: 1449 }];
+    const page: Page = { id: "p", size: "a4", sheets: 2, strokes: [stroke("A")], sheetSpecs };
+    const json = serializePage(page);
+    expect(JSON.parse(json).version).toBe(4);
+    expect(readPage(json, "p")).toEqual({ kind: "ok", page });
+    expect(JSON.parse(serializePage({ id: "p", size: "a4", sheets: 1, strokes: [] })).version).toBe(3);
+  });
+
+  it("drops bad sheet specs, and specs on infinite paper", () => {
+    const j = JSON.parse(serializePage({ id: "p", size: "a4", sheets: 1, strokes: [], sheetSpecs: [{ h: 500 }] }));
+    j.sheetSpecs = [{ h: -3 }, "x", { h: 700, pdf: { asset: 5 } }];
+    const r = readPage(JSON.stringify(j), "p");
+    expect(r.kind === "ok" && r.page.sheetSpecs).toEqual([{ h: 700 }]);
+    j.size = "infinite";
+    j.sheetSpecs = [{ h: 700 }];
+    const r2 = readPage(JSON.stringify(j), "p");
+    expect(r2.kind === "ok" && r2.page.sheetSpecs).toBeUndefined();
+  });
+
+  it("a PageDoc exposes the layout", () => {
+    const sheetSpecs = [{ h: 630 }];
+    const d = new PageDoc({ id: "p", size: "letter", sheets: 1, strokes: [], sheetSpecs });
+    expect(d.layout).toEqual({ size: "letter", specs: sheetSpecs });
+    expect(d.toPage().sheetSpecs).toEqual(sheetSpecs);
+  });
+
   it("keeps the hand scale a stroke was written at, to 3 decimals", () => {
     const page: Page = { id: "p", size: "a4", sheets: 1, strokes: [{ ...stroke("A"), hand: 1.23456 }] };
     const r = readPage(serializePage(page), "p");
@@ -173,6 +200,6 @@ describe("serialization", () => {
   });
 
   it("marks pages from a newer Vellum", () => {
-    expect(readPage(JSON.stringify({ version: 4, strokes: [] }), "p").kind).toBe("newer");
+    expect(readPage(JSON.stringify({ version: 5, strokes: [] }), "p").kind).toBe("newer");
   });
 });

@@ -2,14 +2,15 @@
   // The page map: a thumbnail of every sheet in the note, the part in view outlined in
   // oxblood (drag it to scroll), and sheet paging below. Infinite paper shows one tall
   // thumbnail of the writing so far.
-  import { sheetBounds, type PaperSize } from "../../doc/sheets";
+  import { sheetBounds, type LayoutLike } from "../../doc/sheets";
   import { PAGE_WIDTH } from "../../engine/constants";
   import type { PreparedStroke } from "../../render/prepared";
   import IconButton from "../kit/IconButton.svelte";
   import SheetView, { type SheetPaint } from "./SheetView.svelte";
 
   interface Props {
-    size: PaperSize;
+    /** The note's sheet layout (PDF notes have sheets of different heights). */
+    layout: LayoutLike;
     sheets: number;
     current: number;
     prepared: PreparedStroke[];
@@ -22,11 +23,11 @@
     ongo(sheet: number): void;
     onscroll(top: number): void;
   }
-  let { size, sheets, current, prepared, version, paint, visible, width, height, ongo, onscroll }: Props = $props();
+  let { layout, sheets, current, prepared, version, paint, visible, width, height, ongo, onscroll }: Props = $props();
 
   const thumbW = $derived(width - 6);
   const scale = $derived(thumbW / PAGE_WIDTH);
-  const infinite = $derived(size === "infinite");
+  const infinite = $derived((typeof layout === "string" ? layout : layout.size) === "infinite");
   /** Infinite paper: the writing so far plus a screenful. */
   const extent = $derived.by(() => {
     if (!infinite) return 0;
@@ -36,16 +37,16 @@
     return max + 200;
   });
   const thumbH = (i: number) => {
-    const b = sheetBounds(size, i);
+    const b = sheetBounds(layout, i);
     return Math.round((Number.isFinite(b.bottom) ? b.bottom - b.top : extent) * scale);
   };
-  const viewFor = (i: number) => ({ rect: { x: 0, y: 0, w: thumbW, h: thumbH(i) }, origin: { x: 0, y: sheetBounds(size, i).top }, scale });
+  const viewFor = (i: number) => ({ rect: { x: 0, y: 0, w: thumbW, h: thumbH(i) }, origin: { x: 0, y: sheetBounds(layout, i).top }, scale });
   /** The thumbnails don't need the header text or the margin hairlines' precision. */
   const thumbPaint = $derived({ ...paint, header: null });
 
   let list: HTMLElement | undefined = $state();
   const frame = $derived.by(() => {
-    const b = sheetBounds(size, current);
+    const b = sheetBounds(layout, current);
     const top = (visible.top - b.top) * scale;
     const h = Math.max(8, (visible.bottom - visible.top) * scale);
     return { top, h: Math.min(h, thumbH(current) - Math.max(0, top)) };
@@ -60,7 +61,7 @@
   function dragFrame(e: PointerEvent) {
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
-    const b = sheetBounds(size, current);
+    const b = sheetBounds(layout, current);
     const host = el.parentElement!;
     const at = (ev: PointerEvent) => {
       const r = host.getBoundingClientRect();
@@ -82,7 +83,7 @@
   <div class="list" bind:this={list}>
     {#each { length: infinite ? 1 : sheets } as _, i (i)}
       <div class="thumb" class:current={i === current} data-sheet={i} style:width="{thumbW}px" style:height="{thumbH(i)}px">
-        <SheetView view={viewFor(i)} sheet={sheetBounds(size, i)} {prepared} {version} paint={thumbPaint} />
+        <SheetView view={viewFor(i)} sheet={sheetBounds(layout, i)} {prepared} {version} paint={thumbPaint} />
         {#if i === current}
           <div class="frame" role="scrollbar" aria-controls="page" aria-orientation="vertical" aria-valuenow={Math.round(frame.top)} tabindex="-1" style:top="{frame.top}px" style:height="{frame.h}px" onpointerdown={dragFrame}></div>
         {:else}

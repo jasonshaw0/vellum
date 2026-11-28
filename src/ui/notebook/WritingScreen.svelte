@@ -548,7 +548,7 @@
       <div class="chrome" style:left="{layout.nav.x}px" style:top="{layout.nav.y}px">
         <div class="zoomed" style:zoom={k}>
           <PageNavigator
-            size={ctl.doc.size}
+            layout={ctl.doc.layout}
             sheets={ctl.sheets}
             current={ctl.sheet}
             prepared={ctl.prepared}

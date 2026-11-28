@@ -6,13 +6,17 @@
 // scaled to today's 1120-unit page.
 import { parseShape } from "./shapes";
 import type { RawSample } from "../engine/types";
-import { isPaperSize } from "./sheets";
+import { isPaperSize, type SheetSpec } from "./sheets";
 import { parsePresets } from "../pens/parse";
 import type { PenPreset } from "../pens/types";
 import type { Page, Stroke } from "./types";
 
-/** The page file format this app writes; older ones are read, newer ones are left alone. */
-export const PAGE_VERSION = 3;
+/**
+ * The newest page format this app reads and writes; newer ones are left alone. Version 4 adds
+ * PDF sheets, images, rotated shapes and axes. A note using none of them is still written as
+ * version 3, so older Vellums keep editing it.
+ */
+export const PAGE_VERSION = 4;
 /** Page width before version 3 relative to today's (1120 / 1600). */
 const LEGACY_SCALE = 0.7;
 
@@ -34,8 +38,15 @@ function strokeText(s: Stroke): string {
   return t;
 }
 
+/** Does the note use anything only version 4 can hold? */
+function needsV4(p: Page): boolean {
+  return !!p.sheetSpecs?.length;
+}
+
 export function serializePage(p: Page): string {
-  return `{"version":${PAGE_VERSION},"id":${JSON.stringify(p.id)},"size":${JSON.stringify(p.size)},"sheets":${p.sheets},"strokes":[${p.strokes.map(strokeText).join(",")}]}`;
+  const v = needsV4(p) ? 4 : 3;
+  const specs = p.sheetSpecs?.length ? `,"sheetSpecs":${JSON.stringify(p.sheetSpecs)}` : "";
+  return `{"version":${v},"id":${JSON.stringify(p.id)},"size":${JSON.stringify(p.size)},"sheets":${p.sheets}${specs},"strokes":[${p.strokes.map(strokeText).join(",")}]}`;
 }
 
 function parseStroke(v: unknown, legacy: boolean): Stroke | null {
@@ -69,6 +80,27 @@ function parseStroke(v: unknown, legacy: boolean): Stroke | null {
   return stroke;
 }
 
+const finiteNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+/** A PDF note's sheets: anything malformed is dropped (that sheet becomes plain paper). */
+function parseSpecs(v: unknown): SheetSpec[] {
+  if (!Array.isArray(v)) return [];
+  const out: SheetSpec[] = [];
+  for (const x of v) {
+    if (typeof x !== "object" || x === null) continue;
+    const o = x as Record<string, unknown>;
+    if (!finiteNum(o.h) || o.h < 50 || o.h > 20000) continue;
+    const spec: SheetSpec = { h: o.h };
+    const pdf = o.pdf as Record<string, unknown> | undefined;
+    const rect = pdf?.rect as Record<string, unknown> | undefined;
+    if (pdf && typeof pdf.asset === "string" && pdf.asset && finiteNum(pdf.page) && rect && [rect.x, rect.y, rect.w, rect.h].every(finiteNum)) {
+      spec.pdf = { asset: pdf.asset, page: Math.max(0, Math.floor(pdf.page)), rect: { x: rect.x as number, y: rect.y as number, w: rect.w as number, h: rect.h as number } };
+    }
+    out.push(spec);
+  }
+  return out;
+}
+
 export type PageRead = { kind: "ok"; page: Page } | { kind: "newer"; page: Page } | { kind: "unreadable" };
 
 /**
@@ -90,6 +122,7 @@ export function readPage(json: string, id: string): PageRead {
   const strokes = o.strokes.map((s) => parseStroke(s, legacy)).filter((s): s is Stroke => s !== null);
   const size = legacy ? "infinite" : isPaperSize(o.size) ? o.size : "a4";
   const sheets = typeof o.sheets === "number" && Number.isFinite(o.sheets) ? Math.max(1, Math.floor(o.sheets)) : 1;
-  const page: Page = { id, size, sheets, strokes };
+  const specs = size === "infinite" ? [] : parseSpecs((o as { sheetSpecs?: unknown }).sheetSpecs);
+  const page: Page = { id, size, sheets, strokes, ...(specs.length ? { sheetSpecs: specs } : {}) };
   return version > PAGE_VERSION ? { kind: "newer", page } : { kind: "ok", page };
 }

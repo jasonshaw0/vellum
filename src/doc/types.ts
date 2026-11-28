@@ -1,7 +1,7 @@
 import type { RawSample } from "../engine/types";
 import type { PenPreset } from "../pens/types";
 import type { Shape } from "./shapes";
-import type { PaperSize } from "./sheets";
+import type { PaperSize, SheetSpec } from "./sheets";
 
 /** A stroke keeps what the pen reported plus a copy of the pen it was written with. */
 export interface Stroke {
@@ -28,6 +28,8 @@ export interface Page {
   /** Sheets in the note; trailing empty ones are trimmed when it is opened. */
   sheets: number;
   strokes: Stroke[];
+  /** A note made from a PDF: its first sheets, one per PDF page (see sheets.ts). */
+  sheetSpecs?: SheetSpec[];
 }
 
 export function emptyPage(id: string, size: PaperSize = "a4"): Page {

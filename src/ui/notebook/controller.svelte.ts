@@ -247,11 +247,11 @@ export class NotebookController {
     return this.doc.sheets;
   }
   get bounds(): SheetBounds {
-    return sheetBounds(this.doc.size, this.sheet);
+    return sheetBounds(this.doc.layout, this.sheet);
   }
   get env(): BoxEnv {
     const r = this.stripRect;
-    return { aspect: r.w / r.h, spacing: this.pitch, top: this.bounds.ruleTop, last: lastLine(this.doc.size, this.pitch) };
+    return { aspect: r.w / r.h, spacing: this.pitch, top: this.bounds.ruleTop, last: lastLine(this.doc.layout, this.pitch, this.sheet) };
   }
   /** Line number in the strip ("Line 8"), counted on the current sheet. */
   get line(): number {
@@ -466,7 +466,7 @@ export class NotebookController {
   }
 
   #sheetHasInk(i: number): boolean {
-    return this.doc.strokes.some((s) => s.raw.length > 0 && sheetOf(this.doc.size, s.raw[0]!.y) === i);
+    return this.doc.strokes.some((s) => s.raw.length > 0 && sheetOf(this.doc.layout, s.raw[0]!.y) === i);
   }
 
   #loadBox(): void {
@@ -475,7 +475,7 @@ export class NotebookController {
     try {
       const saved = JSON.parse(this.#d.storage.load(STORAGE.box(this.doc.id)) ?? "null");
       if (saved && num(saved.x) && num(saved.y) && num(saved.lines)) {
-        const sheet = Math.min(this.sheets - 1, sheetOf(this.doc.size, saved.y + BASELINE * saved.h));
+        const sheet = Math.min(this.sheets - 1, sheetOf(this.doc.layout, saved.y + BASELINE * saved.h));
         this.sheet = Math.max(0, sheet);
         b = moveBox({ ...createBox(this.env, saved.lines), x: saved.x, y: saved.y }, 0, 0, this.env);
       }
@@ -619,7 +619,7 @@ export class NotebookController {
   clearSheet(): number {
     if (this.readonly) return 0;
     this.router.abort();
-    const ids = this.doc.strokes.filter((s) => s.raw.length > 0 && sheetOf(this.doc.size, s.raw[0]!.y) === this.sheet).map((s) => s.id);
+    const ids = this.doc.strokes.filter((s) => s.raw.length > 0 && sheetOf(this.doc.layout, s.raw[0]!.y) === this.sheet).map((s) => s.id);
     if (!ids.length) return 0;
     this.doc.remove(ids);
     this.selection = [];

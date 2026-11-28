@@ -2,7 +2,7 @@
 // replace Stroke objects, so render caches keyed on object identity stay valid.
 import type { PenPreset } from "../pens/types";
 import { shapePen, shapeRaw, translateShape } from "./shapes";
-import { sheetCount, trimSheets, type PaperSize } from "./sheets";
+import { sheetCount, trimSheets, type PaperSize, type SheetLayout, type SheetSpec } from "./sheets";
 import type { Page, Stroke } from "./types";
 
 type Command =
@@ -18,6 +18,8 @@ const HISTORY_LIMIT = 500;
 export class PageDoc {
   readonly id: string;
   readonly size: PaperSize;
+  /** Where each sheet sits; the PDF pages of an imported note come first. */
+  readonly layout: SheetLayout;
   #strokes: Stroke[];
   /** Sheets the note has (never fewer than the ink needs). Not part of undo. */
   #sheets: number;
@@ -28,13 +30,14 @@ export class PageDoc {
   constructor(page: Page) {
     this.id = page.id;
     this.size = page.size;
+    this.layout = page.sheetSpecs?.length ? { size: page.size, specs: page.sheetSpecs } : { size: page.size };
     this.#strokes = [...page.strokes];
-    this.#sheets = trimSheets(page.size, page.sheets, page.strokes);
+    this.#sheets = trimSheets(this.layout, page.sheets, page.strokes);
   }
 
   /** Sheets in the note: the declared count or more, if ink reaches further. */
   get sheets(): number {
-    return sheetCount(this.size, this.#sheets, this.#strokes);
+    return sheetCount(this.layout, this.#sheets, this.#strokes);
   }
 
   /** Grows the note to at least `n` sheets (a new sheet is added when writing reaches it). */
@@ -135,7 +138,8 @@ export class PageDoc {
   }
 
   toPage(): Page {
-    return { id: this.id, size: this.size, sheets: this.sheets, strokes: [...this.#strokes] };
+    const specs = this.layout.specs as SheetSpec[] | undefined;
+    return { id: this.id, size: this.size, sheets: this.sheets, strokes: [...this.#strokes], ...(specs?.length ? { sheetSpecs: specs } : {}) };
   }
 
   #do(c: Command): void {
