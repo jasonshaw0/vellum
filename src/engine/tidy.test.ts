@@ -126,6 +126,12 @@ describe("hooks", () => {
     expect(trimHooks(body, 1)).toEqual(body);
   });
 
+  it("keeps a deliberate flag, like the top of a 1", () => {
+    const one = hooked(line([0, 0], [0, 25], 30, { p: 0.6 }), 3, 120, "start", 0.6);
+    expect(trimHooks(one, 1.04)).toEqual(one);
+    expect(trimHooks(one, 3)).toEqual(one);
+  });
+
   it("never trims a short stroke", () => {
     const short = hooked(line([0, 0], [8, 0], 10), 3, 90, "both");
     expect(trimHooks(short, 1)).toEqual(short);

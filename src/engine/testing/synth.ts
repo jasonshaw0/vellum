@@ -106,13 +106,17 @@ export function corner(angleDeg: number, arm: number, n: number, jitter = 0, see
   return [...first, ...second.map((s) => ({ ...s, t: s.t + t0 }))];
 }
 
-/** A stroke with a little hook (hookLen long, turned hookAngleDeg from the stroke) at one or both ends. */
-export function hooked(base: RawSample[], hookLen: number, hookAngleDeg: number, at: "start" | "end" | "both"): RawSample[] {
+/**
+ * A stroke with a little hook (hookLen long, turned hookAngleDeg from the stroke) at one or both
+ * ends. Hooks are made as the pen lands or lifts, so they are light (`hookP`); pass the stroke's
+ * own pressure for a deliberate mark such as the flag of a 1.
+ */
+export function hooked(base: RawSample[], hookLen: number, hookAngleDeg: number, at: "start" | "end" | "both", hookP = 0.15): RawSample[] {
   const hook = (from: RawSample, dir: Vec, t0: number, dt: number): RawSample[] => {
     const turn = hookAngleDeg * (Math.PI / 180);
     const d = { x: dir.x * Math.cos(turn) - dir.y * Math.sin(turn), y: dir.x * Math.sin(turn) + dir.y * Math.cos(turn) };
     const n = Math.max(2, Math.round(hookLen / 0.8));
-    return Array.from({ length: n }, (_, k) => ({ x: from.x + d.x * hookLen * ((k + 1) / n), y: from.y + d.y * hookLen * ((k + 1) / n), p: from.p, t: t0 + dt * (k + 1) }));
+    return Array.from({ length: n }, (_, k) => ({ x: from.x + d.x * hookLen * ((k + 1) / n), y: from.y + d.y * hookLen * ((k + 1) / n), p: hookP, t: t0 + dt * (k + 1) }));
   };
   const unit = (a: Vec, b: Vec): Vec => {
     const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;

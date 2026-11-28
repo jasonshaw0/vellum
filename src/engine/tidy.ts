@@ -17,6 +17,12 @@ const HOOK_TURN = 70;
 const HOOK_LOOKAHEAD_PX = 25;
 const HOOK_MAX_SHARE = 0.12;
 const HOOK_MIN_STROKE_PX = 15;
+/**
+ * A hook is made as the pen lands or lifts, so it is light: its mean pressure is under this
+ * share of the stroke's median. A deliberate mark (the flag of a 1) is written at full pressure
+ * and kept. With no pressure (a mouse) nothing is a hook.
+ */
+const HOOK_PRESSURE = 0.6;
 // Corners.
 const CORNER_TURN = 55;
 const CORNER_WINDOW_PX = 6;
@@ -102,7 +108,13 @@ export function wobble(pts: RawSample[]): number {
   return Math.sqrt(sum / q.length);
 }
 
-/** Drops a short sharp turn at either end: the pen sliding as it lands or lifts. */
+const meanP = (s: RawSample[]) => s.reduce((a, q) => a + q.p, 0) / s.length;
+function medianP(s: RawSample[]): number {
+  const ps = s.map((q) => q.p).sort((a, b) => a - b);
+  return ps[ps.length >> 1] ?? 0;
+}
+
+/** Drops a short, sharp, light turn at either end: the pen sliding as it lands or lifts. */
 export function trimHooks(pts: RawSample[], hand: number): RawSample[] {
   const arc = new Arc(pts);
   const L = arc.length;
@@ -117,14 +129,15 @@ export function trimHooks(pts: RawSample[], hand: number): RawSample[] {
     const t = turnDeg(dir(pts[0]!, pts[j]!), dir(pts[j]!, arc.at(cum[j]! + A)));
     if (t > best) [best, start] = [t, j];
   }
-  if (best <= HOOK_TURN || cum[start]! > HOOK_MAX_SHARE * L) start = 0;
+  const light = HOOK_PRESSURE * medianP(pts);
+  if (best <= HOOK_TURN || cum[start]! > HOOK_MAX_SHARE * L || !(meanP(pts.slice(0, start + 1)) < light)) start = 0;
   best = 0;
   for (let j = n - 2; j > 0 && L - cum[j]! <= H; j--) {
     if (L - cum[j]! < minHook) continue;
     const t = turnDeg(dir(arc.at(cum[j]! - A), pts[j]!), dir(pts[j]!, pts[n - 1]!));
     if (t > best) [best, end] = [t, j];
   }
-  if (best <= HOOK_TURN || L - cum[end]! > HOOK_MAX_SHARE * L) end = n - 1;
+  if (best <= HOOK_TURN || L - cum[end]! > HOOK_MAX_SHARE * L || !(meanP(pts.slice(end)) < light)) end = n - 1;
   if (end - start < 2) return pts.map((s) => ({ ...s }));
   return pts.slice(start, end + 1).map((s) => ({ ...s }));
 }
