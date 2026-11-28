@@ -9,10 +9,21 @@ import { stabilise } from "./stabilise";
 import type { BBox, RawSample, StrokeGeometry, StrokePoint } from "./types";
 import { cumulativeLengths } from "./vec";
 
-export function buildStroke(raw: RawSample[], pen: PenPreset, opts: { final: boolean }): StrokeGeometry {
+export interface BuildOpts {
+  final: boolean;
+  /** Screen px per page unit when the stroke was written (Stroke.hand). */
+  hand?: number;
+}
+
+/** The pen's path once steadied: the stabiliser, then (when final) the tidy-up on lift. */
+export function steadied(raw: RawSample[], pen: PenPreset, opts: BuildOpts): RawSample[] {
+  const s = stabilise(raw, pen.stabiliser);
+  return opts.final && pen.cleanup.strength > 0 ? cleanup(s, pen.cleanup.strength, pen.size) : s;
+}
+
+export function buildStroke(raw: RawSample[], pen: PenPreset, opts: BuildOpts): StrokeGeometry {
   if (raw.length === 0) return { points: [], bbox: { minX: 0, minY: 0, maxX: 0, maxY: 0 } };
-  let s = stabilise(raw, pen.stabiliser);
-  if (opts.final && pen.cleanup.strength > 0) s = cleanup(s, pen.cleanup.strength, pen.size);
+  let s = steadied(raw, pen, opts);
   s = collapseTap(s, pen.size);
   s = smoothPressure(s, pen.pressure.smoothing);
   s = resample(catmullRom(s, RESAMPLE_SPACING), RESAMPLE_SPACING);

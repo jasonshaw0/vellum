@@ -5,8 +5,7 @@
 // piece re-run through them would not land exactly where its part of the stroke was. The
 // pieces therefore keep the samples as they were after that step ("settled") and a copy of
 // the pen with both switched off; a cut end loses its taper, an original end keeps it.
-import { cleanup } from "../engine/cleanup";
-import { stabilise } from "../engine/stabilise";
+import { steadied } from "../engine/pipeline";
 import type { RawSample, Vec } from "../engine/types";
 import { distanceToSegment } from "../engine/vec";
 import type { PenPreset } from "../pens/types";
@@ -39,8 +38,7 @@ const isSettled = (pen: PenPreset) => pen.stabiliser.method.kind === "none" && !
 /** The samples as the stroke draws them (after stabiliser and tidy-up), and a pen that leaves them be. */
 export function settle(s: Stroke): { raw: RawSample[]; pen: PenPreset } {
   if (isSettled(s.pen)) return { raw: s.raw, pen: s.pen };
-  let raw = stabilise(s.raw, s.pen.stabiliser);
-  if (s.pen.cleanup.strength > 0) raw = cleanup(raw, s.pen.cleanup.strength, s.pen.size);
+  const raw = steadied(s.raw, s.pen, { final: true });
   return { raw, pen: { ...s.pen, stabiliser: { method: { kind: "none" }, catchUp: false }, cleanup: { strength: 0 } } };
 }
 

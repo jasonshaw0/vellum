@@ -1,0 +1,1026 @@
+{
+ "pens": [
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "ink",
+   "id": "builtin:fountain@0",
+   "look": "fountain",
+   "name": "Fountain",
+   "renderer": "nib",
+   "ink": "navy",
+   "size": 3.1999999999999997,
+   "opacity": 1,
+   "stabiliser": {
+    "method": {
+     "kind": "gaussian",
+     "sigma": 2
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.4,
+     0.2,
+     0.7,
+     1
+    ],
+    "minWidthRatio": 0.4,
+    "speedInfluence": 0.2,
+    "smoothing": 0.4
+   },
+   "taper": {
+    "start": 1.4,
+    "end": 5.6
+   },
+   "cleanup": {
+    "strength": 0
+   }
+  },
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "ink",
+   "id": "builtin:fountain@0.5",
+   "look": "fountain",
+   "name": "Fountain",
+   "renderer": "nib",
+   "ink": "navy",
+   "size": 3.1999999999999997,
+   "opacity": 1,
+   "stabiliser": {
+    "method": {
+     "kind": "gaussian",
+     "sigma": 2
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.4,
+     0.2,
+     0.7,
+     1
+    ],
+    "minWidthRatio": 0.4,
+    "speedInfluence": 0.2,
+    "smoothing": 0.4
+   },
+   "taper": {
+    "start": 1.4,
+    "end": 5.6
+   },
+   "cleanup": {
+    "strength": 0.5
+   }
+  },
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "ink",
+   "id": "builtin:fountain@1",
+   "look": "fountain",
+   "name": "Fountain",
+   "renderer": "nib",
+   "ink": "navy",
+   "size": 3.1999999999999997,
+   "opacity": 1,
+   "stabiliser": {
+    "method": {
+     "kind": "gaussian",
+     "sigma": 2
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.4,
+     0.2,
+     0.7,
+     1
+    ],
+    "minWidthRatio": 0.4,
+    "speedInfluence": 0.2,
+    "smoothing": 0.4
+   },
+   "taper": {
+    "start": 1.4,
+    "end": 5.6
+   },
+   "cleanup": {
+    "strength": 1
+   }
+  },
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "ink",
+   "id": "builtin:fineliner@0",
+   "look": "fineliner",
+   "name": "Fineliner",
+   "renderer": "outline",
+   "ink": "carbon",
+   "size": 2.1333333333333333,
+   "opacity": 1,
+   "stabiliser": {
+    "method": {
+     "kind": "oneEuro",
+     "minCutoff": 1,
+     "beta": 0.02
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.3333333333333333,
+     0.3333333333333333,
+     0.6666666666666666,
+     0.6666666666666666
+    ],
+    "minWidthRatio": 0.9,
+    "speedInfluence": 0,
+    "smoothing": 0.2
+   },
+   "taper": {
+    "start": 0,
+    "end": 0
+   },
+   "cleanup": {
+    "strength": 0
+   }
+  },
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "ink",
+   "id": "builtin:fineliner@0.5",
+   "look": "fineliner",
+   "name": "Fineliner",
+   "renderer": "outline",
+   "ink": "carbon",
+   "size": 2.1333333333333333,
+   "opacity": 1,
+   "stabiliser": {
+    "method": {
+     "kind": "oneEuro",
+     "minCutoff": 1,
+     "beta": 0.02
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.3333333333333333,
+     0.3333333333333333,
+     0.6666666666666666,
+     0.6666666666666666
+    ],
+    "minWidthRatio": 0.9,
+    "speedInfluence": 0,
+    "smoothing": 0.2
+   },
+   "taper": {
+    "start": 0,
+    "end": 0
+   },
+   "cleanup": {
+    "strength": 0.5
+   }
+  },
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "ink",
+   "id": "builtin:fineliner@1",
+   "look": "fineliner",
+   "name": "Fineliner",
+   "renderer": "outline",
+   "ink": "carbon",
+   "size": 2.1333333333333333,
+   "opacity": 1,
+   "stabiliser": {
+    "method": {
+     "kind": "oneEuro",
+     "minCutoff": 1,
+     "beta": 0.02
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.3333333333333333,
+     0.3333333333333333,
+     0.6666666666666666,
+     0.6666666666666666
+    ],
+    "minWidthRatio": 0.9,
+    "speedInfluence": 0,
+    "smoothing": 0.2
+   },
+   "taper": {
+    "start": 0,
+    "end": 0
+   },
+   "cleanup": {
+    "strength": 1
+   }
+  },
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "ink",
+   "id": "builtin:brush@0",
+   "look": "brush",
+   "name": "Brush pen",
+   "renderer": "outline",
+   "ink": "oxblood",
+   "size": 5.333333333333333,
+   "opacity": 1,
+   "stabiliser": {
+    "method": {
+     "kind": "spring",
+     "mass": 6,
+     "drag": 0.5
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.6,
+     0,
+     0.8,
+     1
+    ],
+    "minWidthRatio": 0.05,
+    "speedInfluence": 0.4,
+    "smoothing": 0.5
+   },
+   "taper": {
+    "start": 7,
+    "end": 17.5
+   },
+   "cleanup": {
+    "strength": 0
+   }
+  },
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "ink",
+   "id": "builtin:brush@0.5",
+   "look": "brush",
+   "name": "Brush pen",
+   "renderer": "outline",
+   "ink": "oxblood",
+   "size": 5.333333333333333,
+   "opacity": 1,
+   "stabiliser": {
+    "method": {
+     "kind": "spring",
+     "mass": 6,
+     "drag": 0.5
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.6,
+     0,
+     0.8,
+     1
+    ],
+    "minWidthRatio": 0.05,
+    "speedInfluence": 0.4,
+    "smoothing": 0.5
+   },
+   "taper": {
+    "start": 7,
+    "end": 17.5
+   },
+   "cleanup": {
+    "strength": 0.5
+   }
+  },
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "ink",
+   "id": "builtin:brush@1",
+   "look": "brush",
+   "name": "Brush pen",
+   "renderer": "outline",
+   "ink": "oxblood",
+   "size": 5.333333333333333,
+   "opacity": 1,
+   "stabiliser": {
+    "method": {
+     "kind": "spring",
+     "mass": 6,
+     "drag": 0.5
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.6,
+     0,
+     0.8,
+     1
+    ],
+    "minWidthRatio": 0.05,
+    "speedInfluence": 0.4,
+    "smoothing": 0.5
+   },
+   "taper": {
+    "start": 7,
+    "end": 17.5
+   },
+   "cleanup": {
+    "strength": 1
+   }
+  },
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "ink",
+   "id": "builtin:pencil@0",
+   "look": "pencil",
+   "name": "Pencil",
+   "renderer": "stamp",
+   "ink": "grey",
+   "size": 2.6666666666666665,
+   "opacity": 0.85,
+   "stabiliser": {
+    "method": {
+     "kind": "oneEuro",
+     "minCutoff": 1.5,
+     "beta": 0.01
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.3333333333333333,
+     0.3333333333333333,
+     0.6666666666666666,
+     0.6666666666666666
+    ],
+    "minWidthRatio": 0.7,
+    "speedInfluence": 0,
+    "smoothing": 0.3
+   },
+   "taper": {
+    "start": 0,
+    "end": 1.4
+   },
+   "cleanup": {
+    "strength": 0
+   }
+  },
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "ink",
+   "id": "builtin:pencil@0.5",
+   "look": "pencil",
+   "name": "Pencil",
+   "renderer": "stamp",
+   "ink": "grey",
+   "size": 2.6666666666666665,
+   "opacity": 0.85,
+   "stabiliser": {
+    "method": {
+     "kind": "oneEuro",
+     "minCutoff": 1.5,
+     "beta": 0.01
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.3333333333333333,
+     0.3333333333333333,
+     0.6666666666666666,
+     0.6666666666666666
+    ],
+    "minWidthRatio": 0.7,
+    "speedInfluence": 0,
+    "smoothing": 0.3
+   },
+   "taper": {
+    "start": 0,
+    "end": 1.4
+   },
+   "cleanup": {
+    "strength": 0.5
+   }
+  },
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "ink",
+   "id": "builtin:pencil@1",
+   "look": "pencil",
+   "name": "Pencil",
+   "renderer": "stamp",
+   "ink": "grey",
+   "size": 2.6666666666666665,
+   "opacity": 0.85,
+   "stabiliser": {
+    "method": {
+     "kind": "oneEuro",
+     "minCutoff": 1.5,
+     "beta": 0.01
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.3333333333333333,
+     0.3333333333333333,
+     0.6666666666666666,
+     0.6666666666666666
+    ],
+    "minWidthRatio": 0.7,
+    "speedInfluence": 0,
+    "smoothing": 0.3
+   },
+   "taper": {
+    "start": 0,
+    "end": 1.4
+   },
+   "cleanup": {
+    "strength": 1
+   }
+  },
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "under",
+   "id": "builtin:highlighter@0",
+   "look": "highlighter",
+   "name": "Highlighter",
+   "renderer": "marker",
+   "ink": "highlight",
+   "size": 26.666666666666664,
+   "opacity": 1,
+   "stabiliser": {
+    "method": {
+     "kind": "pulledString",
+     "length": 4.2
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.3333333333333333,
+     0.3333333333333333,
+     0.6666666666666666,
+     0.6666666666666666
+    ],
+    "minWidthRatio": 1,
+    "speedInfluence": 0,
+    "smoothing": 0
+   },
+   "taper": {
+    "start": 0,
+    "end": 0
+   },
+   "cleanup": {
+    "strength": 0
+   }
+  },
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "under",
+   "id": "builtin:highlighter@0.5",
+   "look": "highlighter",
+   "name": "Highlighter",
+   "renderer": "marker",
+   "ink": "highlight",
+   "size": 26.666666666666664,
+   "opacity": 1,
+   "stabiliser": {
+    "method": {
+     "kind": "pulledString",
+     "length": 4.2
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.3333333333333333,
+     0.3333333333333333,
+     0.6666666666666666,
+     0.6666666666666666
+    ],
+    "minWidthRatio": 1,
+    "speedInfluence": 0,
+    "smoothing": 0
+   },
+   "taper": {
+    "start": 0,
+    "end": 0
+   },
+   "cleanup": {
+    "strength": 0.5
+   }
+  },
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "under",
+   "id": "builtin:highlighter@1",
+   "look": "highlighter",
+   "name": "Highlighter",
+   "renderer": "marker",
+   "ink": "highlight",
+   "size": 26.666666666666664,
+   "opacity": 1,
+   "stabiliser": {
+    "method": {
+     "kind": "pulledString",
+     "length": 4.2
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.3333333333333333,
+     0.3333333333333333,
+     0.6666666666666666,
+     0.6666666666666666
+    ],
+    "minWidthRatio": 1,
+    "speedInfluence": 0,
+    "smoothing": 0
+   },
+   "taper": {
+    "start": 0,
+    "end": 0
+   },
+   "cleanup": {
+    "strength": 1
+   }
+  },
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "ink",
+   "id": "builtin:ballpoint@0",
+   "look": "ballpoint",
+   "name": "Ballpoint",
+   "renderer": "outline",
+   "ink": "navy",
+   "size": 1.8666666666666665,
+   "opacity": 1,
+   "stabiliser": {
+    "method": {
+     "kind": "oneEuro",
+     "minCutoff": 1.2,
+     "beta": 0.02
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.3,
+     0.4,
+     0.7,
+     0.9
+    ],
+    "minWidthRatio": 0.55,
+    "speedInfluence": 0.15,
+    "smoothing": 0.3
+   },
+   "taper": {
+    "start": 2.1,
+    "end": 2.8
+   },
+   "cleanup": {
+    "strength": 0
+   }
+  },
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "ink",
+   "id": "builtin:ballpoint@0.5",
+   "look": "ballpoint",
+   "name": "Ballpoint",
+   "renderer": "outline",
+   "ink": "navy",
+   "size": 1.8666666666666665,
+   "opacity": 1,
+   "stabiliser": {
+    "method": {
+     "kind": "oneEuro",
+     "minCutoff": 1.2,
+     "beta": 0.02
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.3,
+     0.4,
+     0.7,
+     0.9
+    ],
+    "minWidthRatio": 0.55,
+    "speedInfluence": 0.15,
+    "smoothing": 0.3
+   },
+   "taper": {
+    "start": 2.1,
+    "end": 2.8
+   },
+   "cleanup": {
+    "strength": 0.5
+   }
+  },
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "ink",
+   "id": "builtin:ballpoint@1",
+   "look": "ballpoint",
+   "name": "Ballpoint",
+   "renderer": "outline",
+   "ink": "navy",
+   "size": 1.8666666666666665,
+   "opacity": 1,
+   "stabiliser": {
+    "method": {
+     "kind": "oneEuro",
+     "minCutoff": 1.2,
+     "beta": 0.02
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.3,
+     0.4,
+     0.7,
+     0.9
+    ],
+    "minWidthRatio": 0.55,
+    "speedInfluence": 0.15,
+    "smoothing": 0.3
+   },
+   "taper": {
+    "start": 2.1,
+    "end": 2.8
+   },
+   "cleanup": {
+    "strength": 1
+   }
+  },
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "ink",
+   "id": "builtin:marker@0",
+   "look": "marker",
+   "name": "Marker",
+   "renderer": "marker",
+   "ink": "vermilion",
+   "size": 6.3999999999999995,
+   "opacity": 0.9,
+   "stabiliser": {
+    "method": {
+     "kind": "pulledString",
+     "length": 2.1
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.3333333333333333,
+     0.3333333333333333,
+     0.6666666666666666,
+     0.6666666666666666
+    ],
+    "minWidthRatio": 1,
+    "speedInfluence": 0,
+    "smoothing": 0
+   },
+   "taper": {
+    "start": 0,
+    "end": 0
+   },
+   "cleanup": {
+    "strength": 0
+   }
+  },
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "ink",
+   "id": "builtin:marker@0.5",
+   "look": "marker",
+   "name": "Marker",
+   "renderer": "marker",
+   "ink": "vermilion",
+   "size": 6.3999999999999995,
+   "opacity": 0.9,
+   "stabiliser": {
+    "method": {
+     "kind": "pulledString",
+     "length": 2.1
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.3333333333333333,
+     0.3333333333333333,
+     0.6666666666666666,
+     0.6666666666666666
+    ],
+    "minWidthRatio": 1,
+    "speedInfluence": 0,
+    "smoothing": 0
+   },
+   "taper": {
+    "start": 0,
+    "end": 0
+   },
+   "cleanup": {
+    "strength": 0.5
+   }
+  },
+  {
+   "builtin": true,
+   "nib": {
+    "angle": 40,
+    "ratio": 0.25
+   },
+   "stamp": {
+    "spacing": 0.3,
+    "jitter": 0.15,
+    "grain": 0.6
+   },
+   "layer": "ink",
+   "id": "builtin:marker@1",
+   "look": "marker",
+   "name": "Marker",
+   "renderer": "marker",
+   "ink": "vermilion",
+   "size": 6.3999999999999995,
+   "opacity": 0.9,
+   "stabiliser": {
+    "method": {
+     "kind": "pulledString",
+     "length": 2.1
+    },
+    "catchUp": true
+   },
+   "pressure": {
+    "curve": [
+     0.3333333333333333,
+     0.3333333333333333,
+     0.6666666666666666,
+     0.6666666666666666
+    ],
+    "minWidthRatio": 1,
+    "speedInfluence": 0,
+    "smoothing": 0
+   },
+   "taper": {
+    "start": 0,
+    "end": 0
+   },
+   "cleanup": {
+    "strength": 1
+   }
+  }
+ ],
+ "out": {
+  "builtin:fountain@0/wave": "513bf2eeb310b373",
+  "builtin:fountain@0/line": "64c46fd7c2e8f4d6",
+  "builtin:fountain@0/hairpin": "b53a047230e0d528",
+  "builtin:fountain@0.5/wave": "869510ac8848a95c",
+  "builtin:fountain@0.5/line": "3db704ffeff40198",
+  "builtin:fountain@0.5/hairpin": "b1fc5fc34b20faf6",
+  "builtin:fountain@1/wave": "f96a7c7c44e049da",
+  "builtin:fountain@1/line": "f551e3dbb7be0e10",
+  "builtin:fountain@1/hairpin": "b1fc5fc34b20faf6",
+  "builtin:fineliner@0/wave": "b8d822bdbf7b4230",
+  "builtin:fineliner@0/line": "23db5aa9c702ad64",
+  "builtin:fineliner@0/hairpin": "e08c62d1b3eb43e5",
+  "builtin:fineliner@0.5/wave": "ace20be6b5613c56",
+  "builtin:fineliner@0.5/line": "39a08ae63382fb60",
+  "builtin:fineliner@0.5/hairpin": "487d8d2c3570a149",
+  "builtin:fineliner@1/wave": "2a72512625b08a43",
+  "builtin:fineliner@1/line": "7dd8a5c2034d46f3",
+  "builtin:fineliner@1/hairpin": "487d8d2c3570a149",
+  "builtin:brush@0/wave": "4156a8d580c54b1f",
+  "builtin:brush@0/line": "2a5c2369bf89741d",
+  "builtin:brush@0/hairpin": "2366dc42c5072984",
+  "builtin:brush@0.5/wave": "eb0b48579f128e98",
+  "builtin:brush@0.5/line": "36bee131ccfb3cc8",
+  "builtin:brush@0.5/hairpin": "892f798cea80ab7f",
+  "builtin:brush@1/wave": "3cdaed400d65f599",
+  "builtin:brush@1/line": "ff9514d97b2f5d07",
+  "builtin:brush@1/hairpin": "892f798cea80ab7f",
+  "builtin:pencil@0/wave": "b22fee2afb5dd259",
+  "builtin:pencil@0/line": "96fdc7a80259cb7b",
+  "builtin:pencil@0/hairpin": "9c76ceb8096d1ca2",
+  "builtin:pencil@0.5/wave": "a05cd6ffb91623f4",
+  "builtin:pencil@0.5/line": "9a10196f4462bb35",
+  "builtin:pencil@0.5/hairpin": "77021e4a9a51f9b4",
+  "builtin:pencil@1/wave": "963701aadf226828",
+  "builtin:pencil@1/line": "92f96d6611555b5f",
+  "builtin:pencil@1/hairpin": "77021e4a9a51f9b4",
+  "builtin:highlighter@0/wave": "e6f44cb8f94d4c37",
+  "builtin:highlighter@0/line": "1d015c8739797e56",
+  "builtin:highlighter@0/hairpin": "0d64651917d5ce2d",
+  "builtin:highlighter@0.5/wave": "5a5ec1b94523500b",
+  "builtin:highlighter@0.5/line": "cb9b105ca5cf3346",
+  "builtin:highlighter@0.5/hairpin": "2852a493808b0ae8",
+  "builtin:highlighter@1/wave": "772273eeb680649e",
+  "builtin:highlighter@1/line": "cb9b105ca5cf3346",
+  "builtin:highlighter@1/hairpin": "2852a493808b0ae8",
+  "builtin:ballpoint@0/wave": "32480e82418368d3",
+  "builtin:ballpoint@0/line": "db9bd5d2b6736fe6",
+  "builtin:ballpoint@0/hairpin": "f83e37461c878816",
+  "builtin:ballpoint@0.5/wave": "0f2e2bcba6363e49",
+  "builtin:ballpoint@0.5/line": "fefb541a4ac2d040",
+  "builtin:ballpoint@0.5/hairpin": "4d978d2a65f8b92e",
+  "builtin:ballpoint@1/wave": "7f50543eb3cfa17c",
+  "builtin:ballpoint@1/line": "d6fcb9f2616553bb",
+  "builtin:ballpoint@1/hairpin": "383f678c9ea57829",
+  "builtin:marker@0/wave": "9a816b0e2d028402",
+  "builtin:marker@0/line": "f96c617df94ca029",
+  "builtin:marker@0/hairpin": "31b4d03e28982b9d",
+  "builtin:marker@0.5/wave": "ef2e07052648647b",
+  "builtin:marker@0.5/line": "c76c28dbc03faf6e",
+  "builtin:marker@0.5/hairpin": "ce443bbeb6342cef",
+  "builtin:marker@1/wave": "416b7944adf954ec",
+  "builtin:marker@1/line": "b249b61f0db20cd9",
+  "builtin:marker@1/hairpin": "ce443bbeb6342cef"
+ }
+}
