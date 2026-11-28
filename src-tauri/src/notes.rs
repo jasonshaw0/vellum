@@ -53,6 +53,11 @@ pub fn resolve(root: &Path, rel: &str) -> Result<PathBuf, String> {
 
 /// Writes `<target>.tmp`, flushes it to disk, then renames it over the target.
 pub fn write_atomic(target: &Path, text: &str) -> io::Result<()> {
+    write_atomic_bytes(target, text.as_bytes())
+}
+
+/// Like `write_atomic`, for binary files (images, PDFs).
+pub fn write_atomic_bytes(target: &Path, data: &[u8]) -> io::Result<()> {
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -61,7 +66,7 @@ pub fn write_atomic(target: &Path, text: &str) -> io::Result<()> {
     let tmp = PathBuf::from(tmp);
     {
         let mut f = fs::File::create(&tmp)?;
-        f.write_all(text.as_bytes())?;
+        f.write_all(data)?;
         f.sync_all()?;
     }
     fs::rename(&tmp, target)
@@ -139,6 +144,51 @@ pub fn notes_write(dir: State<NotesDir>, path: String, text: String) -> Result<(
         return Err("missing: the notes folder is gone".into());
     }
     write_atomic(&resolve(&r, &path)?, &text).map_err(err)
+}
+
+/// A binary file as raw bytes (no JSON); a missing file is the error "missing: …".
+#[tauri::command(async)]
+pub fn notes_read_bytes(dir: State<NotesDir>, path: String) -> Result<tauri::ipc::Response, String> {
+    let p = resolve(&root(&dir)?, &path)?;
+    fs::read(&p).map(tauri::ipc::Response::new).map_err(err)
+}
+
+/// Writes a binary file: the bytes are the raw request body, the path the `path` header
+/// (percent-encoded).
+#[tauri::command(async)]
+pub fn notes_write_bytes(dir: State<NotesDir>, request: tauri::ipc::Request) -> Result<(), String> {
+    let r = root(&dir)?;
+    if !r.is_dir() {
+        return Err("missing: the notes folder is gone".into());
+    }
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
+        return Err("other: expected raw bytes".into());
+    };
+    let path = request
+        .headers()
+        .get("path")
+        .and_then(|v| v.to_str().ok())
+        .map(percent_decode)
+        .ok_or("other: no path")??;
+    write_atomic_bytes(&resolve(&r, &path)?, data).map_err(err)
+}
+
+/// Undoes `encodeURIComponent`.
+fn percent_decode(s: &str) -> Result<String, String> {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            let hex = std::str::from_utf8(&b[i + 1..i + 3]).map_err(|_| "other: bad path".to_string())?;
+            out.push(u8::from_str_radix(hex, 16).map_err(|_| "other: bad path".to_string())?);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).map_err(|_| "other: bad path".into())
 }
 
 #[tauri::command(async)]
@@ -225,6 +275,23 @@ mod tests {
         for bad in ["", "/x", "C:/x", "C:x", "../x", "a/../../x", "a/./b", "a//b", "\\\\server\\x"] {
             assert!(resolve(r, bad).is_err(), "{bad} should be rejected");
         }
+    }
+
+    #[test]
+    fn bytes_round_trip() {
+        let d = temp_dir("bytes");
+        let f = d.join("a.assets/x.png");
+        let data: Vec<u8> = (0..=255).collect();
+        write_atomic_bytes(&f, &data).unwrap();
+        assert_eq!(fs::read(&f).unwrap(), data);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn decodes_paths() {
+        assert_eq!(percent_decode("courses%2Fa%2Fpages%2Fp.assets%2F1f.png").unwrap(), "courses/a/pages/p.assets/1f.png");
+        assert_eq!(percent_decode("plain").unwrap(), "plain");
+        assert!(percent_decode("%zz").is_err());
     }
 
     #[test]

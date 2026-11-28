@@ -45,6 +45,17 @@ export function createBrowserStore(prefix: string): NotesStore {
       }
       return [...out.values()];
     },
+    async readBytes(path) {
+      const t = localStorage.getItem(key(path));
+      if (t === null) return null;
+      const bin = atob(t);
+      return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    },
+    async writeBytes(path, data) {
+      let bin = "";
+      for (let i = 0; i < data.length; i += 0x8000) bin += String.fromCharCode(...data.subarray(i, i + 0x8000));
+      put(path, btoa(bin));
+    },
     async move(from, to) {
       const all = paths();
       if (all.some((p) => p === to || p.startsWith(`${to}/`))) throw new StoreError("other", `other: ${to} already exists`);

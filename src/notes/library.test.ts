@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Library } from "./library";
 import { MemoryStore } from "./memoryStore";
-import { LEGACY_ROOT, ROOT, courseFile, pageFile } from "./paths";
+import { LEGACY_ROOT, ROOT, assetName, assetPath, courseFile, pageFile } from "./paths";
 
 const now = () => new Date(Date.UTC(2026, 10, 26, 12));
 const load = (s: MemoryStore) => Library.load(s, now);
@@ -150,5 +150,44 @@ describe("Library", () => {
     s.files.set(courseFile(calc.id), { text: "﻿" + f.text, mtime: f.mtime });
     const lib = await load(s);
     expect(lib.courses().find((c) => c.id === calc.id)!.name).toBe("Calculus II");
+  });
+});
+
+describe("a note's files (images, PDFs)", () => {
+  const bytes = (n: number) => new Uint8Array([n, n + 1, n + 2, 255]);
+  it("stores bytes and reads them back", async () => {
+    const s = new MemoryStore();
+    await s.writeBytes("a/b.png", bytes(1));
+    expect(await s.readBytes("a/b.png")).toEqual(bytes(1));
+    expect(await s.readBytes("a/none.png")).toBeNull();
+  });
+
+  it("names a file by its content", async () => {
+    const a = await assetName(bytes(1), "png");
+    expect(a).toMatch(/^[0-9a-f]{16}\.png$/);
+    expect(await assetName(bytes(1), "png")).toBe(a);
+    expect(await assetName(bytes(2), "png")).not.toBe(a);
+  });
+
+  it("move, duplicate and delete carry a note's files along", async () => {
+    const { s, lib, calc, lin, p1, p2 } = await sample();
+    await s.writeBytes(assetPath(calc.id, p1.id, "x.png"), bytes(7));
+    expect(lib.assetDirOf(p1.id)).toBe(`courses/${calc.id}/pages/${p1.id}.assets`);
+
+    const copy = await lib.duplicatePage(p1.id);
+    expect(await s.readBytes(assetPath(calc.id, copy.id, "x.png"))).toEqual(bytes(7));
+
+    await lib.movePageTo(p1.id, lin.id);
+    expect(await s.readBytes(assetPath(lin.id, p1.id, "x.png"))).toEqual(bytes(7));
+    expect(await s.readBytes(assetPath(calc.id, p1.id, "x.png"))).toBeNull();
+
+    await lib.deletePage(p1.id);
+    expect(await s.readBytes(assetPath(lin.id, p1.id, "x.png"))).toBeNull();
+    expect([...s.files.keys()].some((k) => k.startsWith("trash/") && k.endsWith("x.png"))).toBe(true);
+
+    // Notes without files are fine too.
+    await lib.duplicatePage(p2.id);
+    await lib.movePageTo(p2.id, lin.id);
+    await lib.deletePage(p2.id);
   });
 });

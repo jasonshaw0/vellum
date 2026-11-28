@@ -19,6 +19,8 @@ pub fn run() {
             notes::folder_entries,
             notes::notes_read,
             notes::notes_write,
+            notes::notes_read_bytes,
+            notes::notes_write_bytes,
             notes::notes_list,
             notes::notes_move,
             notes::notes_reveal,

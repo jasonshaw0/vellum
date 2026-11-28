@@ -17,6 +17,10 @@ export interface NotesStore {
   list(dir: string): Promise<Entry[]>;
   /** Moves a file or folder; throws when `to` already exists. */
   move(from: string, to: string): Promise<void>;
+  /** A binary file (an image, a PDF); null when it does not exist. Throws StoreError. */
+  readBytes(path: string): Promise<Uint8Array | null>;
+  /** Atomic, like `write`. Throws StoreError. */
+  writeBytes(path: string, data: Uint8Array): Promise<void>;
 }
 
 /** unreadable: the file exists but is not text (garbage bytes). */

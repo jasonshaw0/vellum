@@ -2,7 +2,7 @@
 import { StoreError, type Entry, type NotesStore } from "./store";
 
 export class MemoryStore implements NotesStore {
-  readonly files = new Map<string, { text: string; mtime: number }>();
+  readonly files = new Map<string, { text: string; mtime: number; bytes?: Uint8Array }>();
   /** Every write fails with "disk is full" while set. */
   failWrites = false;
   /** Every move fails (like a file held open by another program) while set. */
@@ -34,6 +34,17 @@ export class MemoryStore implements NotesStore {
     if (this.failWrites) throw new StoreError("full", "full: simulated");
     this.#mutate();
     this.files.set(path, { text, mtime: this.#clock++ });
+  }
+
+  async readBytes(path: string): Promise<Uint8Array | null> {
+    const b = this.files.get(path)?.bytes;
+    return b ? new Uint8Array(b) : null;
+  }
+
+  async writeBytes(path: string, data: Uint8Array): Promise<void> {
+    if (this.failWrites) throw new StoreError("full", "full: simulated");
+    this.#mutate();
+    this.files.set(path, { text: "", bytes: new Uint8Array(data), mtime: this.#clock++ });
   }
 
   async list(dir: string): Promise<Entry[]> {

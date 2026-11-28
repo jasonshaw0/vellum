@@ -9,7 +9,7 @@ import { localDateKey } from "../doc/date";
 import { serializePage } from "../doc/serialize";
 import type { PaperSize } from "../doc/sheets";
 import { emptyPage } from "../doc/types";
-import { COURSES, LEGACY_ROOT, ROOT, courseDir, courseFile, newId, pageFile, pagesDir, trashName } from "./paths";
+import { COURSES, LEGACY_ROOT, ROOT, assetDir, courseDir, courseFile, newId, pageFile, pagesDir, trashName } from "./paths";
 import { toStoreError, type NotesStore } from "./store";
 
 export interface PageEntry {
@@ -219,6 +219,7 @@ export class Library {
       src.pages = src.pages.filter((p) => p !== page);
       await this.#writeCourse(dest);
       await this.store.move(pageFile(src.id, pageId), pageFile(dest.id, pageId));
+      await this.#moveAssets(src.id, pageId, assetDir(dest.id, pageId));
       await this.#writeCourse(src);
     });
   }
@@ -234,6 +235,7 @@ export class Library {
       if (text === null) throw new Error(`The page "${page.title}" has no file to copy`);
       const now = this.now();
       const copy: PageEntry = { id: newId(), title: `${page.title} (copy)`, created: now.toISOString(), edited: now.getTime() };
+      await this.#copyAssets(course.id, pageId, copy.id);
       await this.store.write(pageFile(course.id, copy.id), text);
       course.pages.splice(course.pages.indexOf(page) + 1, 0, copy);
       await this.#writeCourse(course);
@@ -246,6 +248,7 @@ export class Library {
     return this.#op(async () => {
       const { course } = this.#locate(pageId);
       await this.store.move(pageFile(course.id, pageId), trashName(`page-${pageId}.json`, null, this.now()));
+      await this.#moveAssets(course.id, pageId, trashName(`page-${pageId}.assets`, null, this.now()));
       course.pages = course.pages.filter((p) => p.id !== pageId);
       await this.#writeCourse(course);
     });
@@ -261,7 +264,31 @@ export class Library {
     });
   }
 
+  /** Where a note's images and PDFs are kept. */
+  assetDirOf(pageId: string): string {
+    for (const c of this.#courses) if (c.pages.some((p) => p.id === pageId)) return assetDir(c.id, pageId);
+    throw new Error(`No page ${pageId}`);
+  }
+
   // ---------- internals ----------
+
+  async #hasAssets(courseId: string, pageId: string): Promise<boolean> {
+    return (await this.store.list(pagesDir(courseId))).some((e) => e.dir && e.name === `${pageId}.assets`);
+  }
+
+  /** Moves a note's files folder along with it (when it has one). */
+  async #moveAssets(courseId: string, pageId: string, to: string): Promise<void> {
+    if (await this.#hasAssets(courseId, pageId)) await this.store.move(assetDir(courseId, pageId), to);
+  }
+
+  async #copyAssets(courseId: string, from: string, to: string): Promise<void> {
+    if (!(await this.#hasAssets(courseId, from))) return;
+    for (const e of await this.store.list(assetDir(courseId, from))) {
+      if (e.dir) continue;
+      const data = await this.store.readBytes(`${assetDir(courseId, from)}/${e.name}`);
+      if (data) await this.store.writeBytes(`${assetDir(courseId, to)}/${e.name}`, data);
+    }
+  }
 
   /**
    * Runs a change under the lock. If any write fails, the model is reloaded (and healed)
@@ -384,6 +411,7 @@ export class Library {
         const page = c.pages.find((p) => p.id === pid)!;
         const fresh = newId();
         await this.store.move(pageFile(c.id, pid), pageFile(c.id, fresh));
+        await this.#moveAssets(c.id, pid, assetDir(c.id, fresh));
         page.id = fresh;
         page.title = `${page.title} (copy)`;
         await this.#writeCourse(c);
