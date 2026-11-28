@@ -1,6 +1,7 @@
 // Tool feedback painted over the page and the strip, in page units, in theme colours:
 // the strip's frame on the page, the nib cursor, the lasso path, the eraser ring...
 import type { Transform } from "../../doc/transform";
+import { PAGE_WIDTH } from "../../engine/constants";
 import { rotateHandleAt } from "./controller.svelte";
 import type { Vec } from "../../engine/types";
 import { paintPrepared, type PreparedStroke } from "../../render/prepared";
@@ -32,6 +33,18 @@ export interface OverlayState {
   pitch: number;
   advanceZone: number;
   cursor: "dot" | "ring" | "crosshair" | "none";
+  /** Space mode: the guide (under the pen while armed), where it has gone, the content below as it moves. */
+  space?: SpaceOverlay | null;
+}
+
+export interface SpaceOverlay {
+  guide: number;
+  /** Where the content at the guide is now (null until a drag). */
+  target: number | null;
+  moving: { p: PreparedStroke; dy: number }[];
+  /** The sheet shown: what moves is painted on it only. */
+  top: number;
+  bottom: number;
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -71,6 +84,68 @@ export function paintTools(ctx: CanvasRenderingContext2D, v: ViewTransform, s: O
     ctx.arc(s.hover.x, s.hover.y, s.eraserRadius, 0, Math.PI * 2);
     ctx.stroke();
   }
+}
+
+/**
+ * Space mode: a dashed guide across the sheet at a rule; while dragging, the content below
+ * where it will land; inserting, the new space shaded between the guide and where it went.
+ */
+export function paintSpace(ctx: CanvasRenderingContext2D, v: ViewTransform, s: OverlayState): void {
+  const sp = s.space;
+  if (!sp) return;
+  const c = COLORS[s.theme];
+  const px = 1 / v.scale;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(-1e5, sp.top, 2e5 + PAGE_WIDTH, Number.isFinite(sp.bottom) ? sp.bottom - sp.top : 1e9);
+  ctx.clip();
+  // Inserting: the new space opens between the guide and where it went. Removing takes out
+  // empty space above and below the guide alike, so only where the content lands is shown.
+  const t = sp.target;
+  const opening = t !== null && t > sp.guide;
+  if (opening) {
+    ctx.fillStyle = c["oxblood-soft"];
+    ctx.globalAlpha = 0.55;
+    ctx.fillRect(0, sp.guide, PAGE_WIDTH, t - sp.guide);
+    ctx.globalAlpha = 1;
+  }
+  for (const { p, dy } of sp.moving) {
+    ctx.save();
+    ctx.translate(0, dy);
+    paintPrepared(ctx, p, s.theme);
+    ctx.restore();
+  }
+  ctx.strokeStyle = c.oxblood;
+  ctx.lineWidth = 1.5 * px;
+  ctx.setLineDash([6 * px, 4 * px]);
+  ctx.beginPath();
+  ctx.moveTo(0, sp.guide);
+  ctx.lineTo(PAGE_WIDTH, sp.guide);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  if (opening) {
+    ctx.beginPath();
+    ctx.moveTo(0, t);
+    ctx.lineTo(PAGE_WIDTH, t);
+    ctx.stroke();
+  }
+  // Up and down chevrons by the pen: this line opens or closes.
+  const h = s.hover;
+  if (h && t === null) {
+    const a = 5 * px, gap = 4 * px;
+    ctx.lineWidth = 1.75 * px;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(h.x - a, sp.guide - gap);
+    ctx.lineTo(h.x, sp.guide - gap - a);
+    ctx.lineTo(h.x + a, sp.guide - gap);
+    ctx.moveTo(h.x - a, sp.guide + gap);
+    ctx.lineTo(h.x, sp.guide + gap + a);
+    ctx.lineTo(h.x + a, sp.guide + gap);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 /** The selection: its strokes as they move, then its frame, four corner handles and the turn handle. */
@@ -234,6 +309,7 @@ export function paintStripOverlay(ctx: CanvasRenderingContext2D, v: ViewTransfor
     ctx.stroke();
     ctx.setLineDash([]);
   }
+  paintSpace(ctx, v, s);
   if (s.hoverOn !== "page") paintNib(ctx, v, s);
   paintTools(ctx, v, s);
   paintSelection(ctx, v, s);

@@ -50,7 +50,7 @@
   import { load, save } from "../storage";
   import { NotebookController } from "./controller.svelte";
   import InkPicker from "./InkPicker.svelte";
-  import { paintPageOverlay, paintSelection, paintStripOverlay, paintTools, paintNib, type OverlayState } from "./overlays";
+  import { paintPageOverlay, paintSelection, paintSpace, paintStripOverlay, paintTools, paintNib, type OverlayState } from "./overlays";
   import PageNavigator from "./PageNavigator.svelte";
   import SheetView, { type SheetPaint } from "./SheetView.svelte";
   import ToolDock from "./ToolDock.svelte";
@@ -131,6 +131,15 @@
     fonts: { ui: FONTS.ui, serif: FONTS.serif },
   });
 
+  /** Space mode: the guide under the pen, then the drag (the content below painted where it lands). */
+  const spaceOverlay = $derived.by(() => {
+    const d = ctl.space;
+    const guide = d || ctl.penWriting ? ctl.spaceGuide : null;
+    if (guide === null) return null;
+    const dy = new Map(d?.moves.map((m) => [m.id, m.dy]));
+    const moving = d ? ctl.prepared.flatMap((p) => (dy.has(p.id) ? [{ p, dy: dy.get(p.id)! }] : [])) : [];
+    return { guide, target: d ? d.target : null, moving, top: ctl.bounds.top, bottom: ctl.bounds.bottom };
+  });
   const overlayState: OverlayState = $derived({
     theme,
     paper: paint.colors.paper,
@@ -148,11 +157,13 @@
     advanceZone: s.writing.advanceZone,
     handles: ctl.handles,
     cursor: s.appearance.cursor,
+    space: spaceOverlay,
   });
   const pageOverlay = $derived.by(() => {
     const o = overlayState;
     return (ctx: CanvasRenderingContext2D, v: Parameters<typeof paintTools>[1]) => {
       if (ctl.strip) paintPageOverlay(ctx, v, o);
+      paintSpace(ctx, v, o);
       paintSelection(ctx, v, o);
       // The pen can write on the page with the strip out too: its cursor and tools show here
       // when it is over the page.
@@ -225,7 +236,10 @@
   }
   /** The ⋯ menu in the case: things to do that aren't tools. Features add their entries here. */
   function moreItems(): MenuItem[] {
-    return [{ label: "Insert image…", icon: "page-plus", disabled: ctl.readonly, onselect: insertImage }];
+    return [
+      { label: "Insert image…", icon: "page-plus", disabled: ctl.readonly, onselect: insertImage },
+      { label: "Insert or remove space", icon: "space", disabled: ctl.readonly, onselect: () => ctl.startSpace() },
+    ];
   }
   function openMore(el: HTMLElement) {
     toolMenu = { anchor: anchorOf(el), label: "More", items: moreItems() };
@@ -295,6 +309,8 @@
   });
   /** The shape readout, on screen beside the pen. */
   const hintAt = $derived(ctl.shapeHint ? pageToScreen(ctl.inputView, ctl.shapeHint.at) : null);
+  /** Space mode armed: what a drag will do, beside the pen. */
+  const spaceTipAt = $derived(ctl.spaceArmed && !ctl.space && ctl.penWriting ? ctl.hoverScreen : null);
 
   // ---------- the Focus toolbar: where it floats, and whether it is folded ----------
   const DOCK_KEY = "vellum.focus.dock";
@@ -699,6 +715,12 @@
     align="start"
     onclose={() => (ctl.selectionMenuAt = null)}
   />
+{/if}
+
+{#if spaceTipAt}
+  <div class="shape-hint" style:left="{spaceTipAt.x + 14}px" style:top="{spaceTipAt.y - 34}px" aria-live="polite">
+    <b>Drag down to insert space, up to remove it</b><span>Esc cancels</span>
+  </div>
 {/if}
 
 {#if ctl.shapeHint && hintAt}

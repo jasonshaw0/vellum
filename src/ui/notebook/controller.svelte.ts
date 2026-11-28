@@ -27,6 +27,7 @@ import { applyPoint, IDENTITY, transformStrokes, type Transform } from "../../do
 import type { PageDoc } from "../../doc/pageDoc";
 import type { Stroke } from "../../doc/types";
 import { lastLine, sheetBounds, sheetOf, type SheetBounds } from "../../doc/sheets";
+import { applySpace, guideAt, lowestY, planSpace, shiftTop, snapLines, spaceGrid, spaceMoves, type SpaceGrid, type SpacePlan } from "../../doc/space";
 import { mmToUnits, PAGE_WIDTH, unitsToMm } from "../../engine/constants";
 import type { BBox, RawSample, Vec } from "../../engine/types";
 import type { ActionId } from "../../keys/actions";
@@ -72,8 +73,8 @@ import {
   type ZoomBox,
 } from "../../view/zoomBox";
 
-/** What a pen gesture does: the tool in hand, panning (pan key held), or dragging the strip's frame. */
-export type Gesture = ToolKind | "pan" | "box";
+/** What a pen gesture does: the tool in hand, panning (pan key held), dragging the strip's frame, or a space drag. */
+export type Gesture = ToolKind | "pan" | "box" | "space";
 /** Where a gesture started: the strip, the page, or the handle of the strip's frame on the page. */
 type Target = "strip" | "page" | "box";
 
@@ -98,6 +99,18 @@ export interface ControllerDeps {
   /** The note's files (images): read one, save one. Without them pictures can't be pasted. */
   loadAsset?: (name: string) => Promise<Uint8Array | null>;
   saveAsset?: (name: string, data: Uint8Array) => Promise<void>;
+}
+
+/** A space drag under way: the guide, the lines it inserts (negative: removes), where the guide goes. */
+export interface SpaceDrag {
+  guide: number;
+  lines: number;
+  /** Where the content that started at the guide is now (page units). */
+  target: number;
+  /** Removing has gone as far as it can (the content above is in the way). */
+  stopped: boolean;
+  /** How far each stroke below moves. */
+  moves: { id: string; dy: number }[];
 }
 
 /** The selection's frame: corners TL, TR, BR, BL (page units), the turn handle on its stem, the centre. */
@@ -207,6 +220,11 @@ export class NotebookController {
   lastPen = $state("fountain");
   /** With a selection, picking a pen (by id) chooses what Apply uses instead of switching tools. */
   applyId: string | null = $state(null);
+  /** "Insert or remove space" is armed: the next pen gesture is a space drag (the tool in hand stays). */
+  spaceArmed = $state(false);
+  /** The space drag under way (shown live, committed on lift). */
+  space: SpaceDrag | null = $state.raw(null);
+  #spaceOp: { grid: SpaceGrid; plan: SpacePlan; y0: number } | null = null;
 
   #current: { raw: RawSample[]; pen: PenPreset; seed: number; hand: number } | null = null;
   /** Set by accept() at pen-down: which view the gesture maps through. */
@@ -236,7 +254,7 @@ export class NotebookController {
     this.cam = { zoom: Number(d.storage.load(STORAGE.pageZoom)) || 1, x: 0, y: 0 };
     this.#loadBox();
     this.input = gestureView(() => this.inputView);
-    this.router = gestureRouter<Gesture>(() => (this.panHeld ? "pan" : this.#target === "box" ? "box" : this.tool), {
+    this.router = gestureRouter<Gesture>(() => (this.panHeld ? "pan" : this.#target === "box" ? "box" : this.spaceArmed ? "space" : this.tool), {
       start: (t, s) => this.#start(t, s),
       move: (t, s, p) => this.#move(t, s, p),
       end: (t) => this.#end(t),
@@ -387,6 +405,7 @@ export class NotebookController {
     return { corners, centre, rotateHandle: rotateHandleAt({ corners, centre }, this.inputView.scale) };
   }
   get fade(): Set<string> {
+    if (this.space) return new Set(this.space.moves.map((m) => m.id));
     return this.drag ? new Set(this.liveSelection) : this.erasing;
   }
   /** The eraser in hand (or the case's first eraser, for the cursor ring). */
@@ -591,6 +610,7 @@ export class NotebookController {
     this.erasing = new Set();
     this.drag = null;
     this.selectionMenuAt = null;
+    this.spaceArmed = false;
     if (t.kind !== "lasso") {
       this.selection = [];
       this.applyId = null;
@@ -967,6 +987,76 @@ export class NotebookController {
     return p.x >= b.minX - pad && p.x <= b.maxX + pad && p.y >= b.minY - pad && p.y <= b.maxY + pad;
   }
 
+  // ---------- space ----------
+  /** "Insert or remove space": the next pen gesture drags space open (down) or shut (up); the tool in hand stays. */
+  startSpace(): boolean {
+    if (this.readonly) return false;
+    this.router.abort();
+    this.selectionMenuAt = null;
+    this.spaceArmed = true;
+    return true;
+  }
+
+  /** Leaves space mode; a drag under way is dropped and nothing moves. */
+  cancelSpace(): void {
+    this.#spaceOp = null;
+    if (this.router.active()) this.router.abort();
+    this.spaceArmed = false;
+    this.space = null;
+    this.shapeHint = null;
+  }
+
+  /** While armed, where a press would put the guide (under the pen); during a drag, the guide. */
+  get spaceGuide(): number | null {
+    if (this.space) return this.space.guide;
+    const h = this.spaceArmed ? this.hover : null;
+    return h ? guideAt(spaceGrid(this.doc.layout, this.pitch), h.y) : null;
+  }
+
+  #startSpace(s: RawSample): void {
+    const grid = spaceGrid(this.doc.layout, this.pitch);
+    const guide = guideAt(grid, s.y);
+    this.#spaceOp = { grid, plan: planSpace(grid, this.doc.strokes, guide), y0: s.y };
+    this.space = { guide, lines: 0, target: guide, stopped: false, moves: [] };
+    this.#spaceHint(s, 0, false);
+  }
+
+  #moveSpace(p: Vec): void {
+    const op = this.#spaceOp;
+    if (!op) return;
+    const want = snapLines(op.grid, p.y - op.y0);
+    const lines = Math.max(op.plan.minLines, want);
+    const stopped = want < lines;
+    if (this.space?.lines !== lines) {
+      const moves = spaceMoves(op.grid, op.plan, lines).map((m) => ({ id: m.stroke.id, dy: m.dy }));
+      this.space = { guide: op.plan.guide, lines, target: shiftTop(op.grid, op.plan.guide, lines), stopped, moves };
+    } else if (this.space.stopped !== stopped) this.space = { ...this.space, stopped };
+    this.#spaceHint(p, lines, stopped);
+  }
+
+  #spaceHint(at: Vec, lines: number, stopped: boolean): void {
+    const n = Math.abs(lines);
+    const text = lines > 0 ? `Insert ${n} line${n === 1 ? "" : "s"}` : lines < 0 ? `Remove ${n} line${n === 1 ? "" : "s"}` : "Down inserts space, up removes it";
+    this.shapeHint = { at: { x: at.x, y: at.y }, text, snapped: stopped ? "up to the ink above" : null };
+  }
+
+  /** Lift: one undo step moves everything below; the note grows to the sheets the content reaches. */
+  #endSpace(): void {
+    const op = this.#spaceOp;
+    const lines = this.space?.lines ?? 0;
+    this.#spaceOp = null;
+    this.space = null;
+    this.spaceArmed = false;
+    this.shapeHint = null;
+    if (!op || !lines || this.readonly) return;
+    const moved = applySpace(spaceMoves(op.grid, op.plan, lines));
+    if (!moved.length) return;
+    this.doc.edit(moved);
+    const low = lowestY(moved);
+    if (Number.isFinite(low)) this.doc.ensureSheets(sheetOf(this.doc.layout, low) + 1);
+    this.#changed();
+  }
+
   // ---------- gestures ----------
   /** Screen point → page units, through the view frozen at pen-down. */
   toPage(cx: number, cy: number): Vec {
@@ -985,6 +1075,7 @@ export class NotebookController {
     this.input.freeze();
     this.inGesture = true;
     this.selectionMenuAt = null;
+    if (t === "space") return this.#startSpace(s);
     if ((t === "shape" || t === "lasso") && this.#startShapeEdit(s, t)) return;
     if (t === "shape") {
       this.#snapPts = this.#shapeTool?.snap ? inkPoints(this.doc.strokes) : [];
@@ -1043,6 +1134,7 @@ export class NotebookController {
   #move(t: Gesture, samples: RawSample[], predicted: RawSample[]): void {
     const last = samples[samples.length - 1];
     if (!last) return;
+    if (t === "space") return this.#moveSpace(last);
     if (this.#shapeOp) return this.#moveShape(last);
     if (t === "box") {
       const d = this.boxDrag;
@@ -1081,6 +1173,7 @@ export class NotebookController {
   #end(t: Gesture): void {
     this.input.release();
     this.inGesture = false;
+    if (t === "space") return this.#endSpace();
     if (this.#shapeOp) return this.#endShape();
     if (t === "pan") {
       this.pan = null;
@@ -1240,7 +1333,8 @@ export class NotebookController {
         this.#lassoDone();
         return true;
       case "escape":
-        if (this.shapeSel) this.shapeSel = null;
+        if (this.spaceArmed || this.space) this.cancelSpace();
+        else if (this.shapeSel) this.shapeSel = null;
         else if (this.liveSelection.length) {
           this.selection = [];
           this.applyId = null;
