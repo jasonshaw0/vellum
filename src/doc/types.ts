@@ -9,6 +9,11 @@ export interface Stroke {
   raw: RawSample[];
   pen: PenPreset;
   seed: number;
+  /**
+   * Screen px per page unit while it was written (the zoom then): the tidy and the smoothing
+   * work at the size the hand moved. Absent on strokes from before it was recorded.
+   */
+  hand?: number;
   /** A shape (line, arrow, rectangle, ellipse): drawn from this, its raw samples run along its outline. */
   shape?: Shape;
 }

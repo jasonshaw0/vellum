@@ -20,8 +20,16 @@ export interface PenPreset {
   stabiliser: StabiliserConfig;
   pressure: PressureConfig;
   taper: TaperConfig;
-  /** strength 0..1; tidy-up applied when the pen lifts. */
-  cleanup: { strength: number };
+  /**
+   * Tidy-up applied when the pen lifts: strength 0..1; `hooks` trims the little hooks where the
+   * pen lands and lifts; `loops` closes loops that nearly meet. Absent switches are off.
+   */
+  cleanup: { strength: number; hooks?: boolean; loops?: boolean };
+  /**
+   * 2 on pens that wrote strokes from the engine-2 era: zoom-aware smoothing and the new tidy
+   * (tidy.ts). Absent on older stroke snapshots, which keep drawing as they always did.
+   */
+  engine?: 2;
   /** Fountain nib: angle in degrees, ratio = thinnest/thickest 0.05..1. Used by 'nib'. */
   nib: { angle: number; ratio: number };
   /** Pencil: spacing × width between stamps, jitter 0..1, grain 0..1. Used by 'stamp'. */

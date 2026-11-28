@@ -96,6 +96,32 @@ describe("PageDoc", () => {
 });
 
 describe("serialization", () => {
+  it("keeps the hand scale a stroke was written at, to 3 decimals", () => {
+    const page: Page = { id: "p", size: "a4", sheets: 1, strokes: [{ ...stroke("A"), hand: 1.23456 }] };
+    const r = readPage(serializePage(page), "p");
+    expect(r.kind === "ok" && r.page.strokes[0]!.hand).toBe(1.235);
+  });
+
+  it("drops a hand scale that isn't a positive number, and clamps a huge one", () => {
+    for (const hand of [-1, 0, "x", null]) {
+      const j = JSON.parse(serializePage({ id: "p", size: "a4", sheets: 1, strokes: [stroke("A")] }));
+      j.strokes[0].hand = hand;
+      const r = readPage(JSON.stringify(j), "p");
+      expect(r.kind === "ok" && r.page.strokes[0]!.hand).toBeUndefined();
+    }
+    const j = JSON.parse(serializePage({ id: "p", size: "a4", sheets: 1, strokes: [stroke("A")] }));
+    j.strokes[0].hand = 900;
+    const r = readPage(JSON.stringify(j), "p");
+    expect(r.kind === "ok" && r.page.strokes[0]!.hand).toBe(50);
+  });
+
+  it("keeps engine 2 on a stroke's pen snapshot", () => {
+    const s = { ...stroke("A") };
+    s.pen = { ...s.pen, engine: 2 };
+    const r = readPage(serializePage({ id: "p", size: "a4", sheets: 1, strokes: [s] }), "p");
+    expect(r.kind === "ok" && r.page.strokes[0]!.pen.engine).toBe(2);
+  });
+
   it("round-trips a page in format v3", () => {
     const page: Page = { id: "p1", size: "a4", sheets: 1, strokes: [stroke("A"), stroke("B", 30)] };
     const json = serializePage(page);

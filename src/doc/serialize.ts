@@ -28,7 +28,7 @@ function strokeText(s: Stroke): string {
   let t = strokeJson.get(s);
   if (t === undefined) {
     const shape = s.shape && { kind: s.shape.kind, a: [round(s.shape.a.x), round(s.shape.a.y)], b: [round(s.shape.b.x), round(s.shape.b.y)], fill: s.shape.fill };
-    t = JSON.stringify({ id: s.id, seed: s.seed, pen: s.pen, raw: s.raw.flatMap((q) => [round(q.x), round(q.y), round(q.p), round(q.t)]), ...(shape ? { shape } : {}) });
+    t = JSON.stringify({ id: s.id, seed: s.seed, pen: s.pen, raw: s.raw.flatMap((q) => [round(q.x), round(q.y), round(q.p), round(q.t)]), ...(s.hand ? { hand: round(s.hand) } : {}), ...(shape ? { shape } : {}) });
     strokeJson.set(s, t);
   }
   return t;
@@ -62,6 +62,7 @@ function parseStroke(v: unknown, legacy: boolean): Stroke | null {
   const raw: RawSample[] = [];
   for (let i = 0; i < flat.length; i += 4) raw.push({ x: flat[i]! * k, y: flat[i + 1]! * k, p: flat[i + 2]!, t: flat[i + 3]! });
   const stroke: Stroke = { id: o.id, raw, pen: restored, seed: typeof o.seed === "number" && Number.isFinite(o.seed) ? o.seed : 1 };
+  if (!legacy && typeof o.hand === "number" && Number.isFinite(o.hand) && o.hand > 0) stroke.hand = round(Math.min(50, Math.max(0.05, o.hand)));
   // Shapes came after the legacy formats; a damaged one is kept as plain ink.
   const shape = legacy ? null : parseShape(o.shape);
   if (shape) stroke.shape = shape;

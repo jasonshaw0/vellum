@@ -107,3 +107,18 @@ describe("parsePresets with hostile stabiliser kinds", () => {
     expect(sizeDotRadius(40)).toBe(8);
   });
 });
+
+describe("engine-2 fields", () => {
+  const base = BUILTINS.find((b) => b.id === "builtin:fineliner")!;
+  it("keeps engine only when it is exactly 2", () => {
+    expect(parsePresets([{ ...base, engine: 2 }])[0]!.engine).toBe(2);
+    for (const engine of [3, "2", null, undefined]) expect(parsePresets([{ ...base, engine }])[0]!.engine).toBeUndefined();
+  });
+  it("keeps the tidy switches when they are booleans", () => {
+    const [p] = parsePresets([{ ...base, cleanup: { strength: 0.4, hooks: true, loops: false } }]);
+    expect(p!.cleanup).toEqual({ strength: 0.4, hooks: true, loops: false });
+    const [q] = parsePresets([{ ...base, cleanup: { strength: 0.4, hooks: "yes", loops: 1 } }]);
+    expect(q!.cleanup.hooks).toBe(base.cleanup.hooks);
+    expect(q!.cleanup.loops).toBe(base.cleanup.loops);
+  });
+});

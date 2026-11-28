@@ -417,3 +417,11 @@ describe("NotebookController", () => {
     expect(again.line).toBe(line);
   });
 });
+
+describe("hand scale reference", () => {
+  it("the full page at a 1440×900 window is HAND_REF", () => {
+    const { c } = setup({ strip: false });
+    expect(Math.abs(c.inputView.scale - HAND_REF)).toBeLessThan(0.01);
+  });
+});
+import { HAND_REF } from "../../engine/constants";

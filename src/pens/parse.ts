@@ -63,6 +63,12 @@ function parseInkField(v: Obj, fallback: InkRef): InkRef {
   return fallback;
 }
 
+/** An optional switch: the value when it is a boolean, else the template's (if it has one). */
+function flag<K extends string>(key: K, v: unknown, fallback: boolean | undefined): Partial<Record<K, boolean>> {
+  const b = typeof v === "boolean" ? v : fallback;
+  return b === undefined ? {} : ({ [key]: b } as Record<K, boolean>);
+}
+
 /** Built-in for a renderer, as the defaults for a preset that lacks a field. */
 function templateFor(renderer: RendererKind, layer: unknown): PenPreset {
   if (renderer === "marker") return BUILTINS.find((b) => b.id === (layer === "under" ? "builtin:highlighter" : "builtin:marker"))!;
@@ -100,7 +106,11 @@ function parseOne(v: unknown): PenPreset | null {
       speedInfluence: num(pr.speedInfluence, t.pressure.speedInfluence, -1, 1),
     },
     taper: { start: num(tp.start, t.taper.start, 0, 200), end: num(tp.end, t.taper.end, 0, 200) },
-    cleanup: { strength: num(cl.strength, t.cleanup.strength, 0, 1) },
+    cleanup: {
+      strength: num(cl.strength, t.cleanup.strength, 0, 1),
+      ...flag("hooks", cl.hooks, t.cleanup.hooks),
+      ...flag("loops", cl.loops, t.cleanup.loops),
+    },
     nib: { angle: num(nib.angle, t.nib.angle, -180, 180), ratio: num(nib.ratio, t.nib.ratio, 0.05, 1) },
     stamp: {
       spacing: num(st.spacing, t.stamp.spacing, 0.05, 2),
@@ -109,6 +119,7 @@ function parseOne(v: unknown): PenPreset | null {
     },
     layer: layer ?? t.layer,
     ...(isPenLook(v.look) ? { look: v.look } : {}),
+    ...(v.engine === 2 ? { engine: 2 as const } : {}),
   };
 }
 

@@ -15,5 +15,12 @@ export const RESAMPLE_SPACING = 1;
 /** Pen speed (page units per ms) treated as "fast" by speed-dependent width. */
 export const SPEED_REF = 1.4;
 
+/**
+ * Screen px per page unit at which engine-2 smoothing means what its numbers always meant:
+ * the whole page fitted to a 1440×900 window (measured in controller.test.ts). Strokes
+ * without a recorded hand scale are taken to be written at it.
+ */
+export const HAND_REF = 1.04;
+
 export const mmToUnits = (mm: number) => mm * UNITS_PER_MM;
 export const unitsToMm = (u: number) => u / UNITS_PER_MM;
