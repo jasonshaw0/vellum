@@ -1,6 +1,7 @@
 // The open page: its document plus the autosaver that writes it to its file.
 // Saves run inside the library's lock and look the path up at write time, so a page
 // that was moved is saved where it now is, and a deleted page is not written back.
+import { assets } from "../render/assets";
 import { PageDoc } from "../doc/pageDoc";
 import { readPage, serializePage, type PageRead } from "../doc/serialize";
 import { emptyPage } from "../doc/types";
@@ -54,11 +55,24 @@ export class PageSession {
       library.notices.push(`Couldn't read the page "${title}"; it was moved to the trash folder and the page opened empty.`);
       read = null;
     }
-    return new PageSession(library, store, pageId, read, onStatus);
+    const session = new PageSession(library, store, pageId, read, onStatus);
+    // Pictures in this note are read from its folder.
+    assets.setLoader((name) => session.readAsset(name).catch(() => null));
+    return session;
   }
 
   changed(): void {
     if (!this.readonly) this.#autosaver.schedule();
+  }
+
+  /** One of the note's files (an image, a PDF); null when it is missing. */
+  readAsset(name: string): Promise<Uint8Array | null> {
+    return this.store.readBytes(`${this.library.assetDirOf(this.id)}/${name}`);
+  }
+
+  /** Saves a file beside the note (inside the library's lock). Names are content hashes, so rewriting is harmless. */
+  saveAsset(name: string, data: Uint8Array): Promise<void> {
+    return this.library.exclusive(() => this.store.writeBytes(`${this.library.assetDirOf(this.id)}/${name}`, data));
   }
 
   flush(): Promise<boolean> {

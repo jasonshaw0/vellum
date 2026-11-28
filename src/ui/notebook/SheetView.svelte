@@ -17,6 +17,7 @@
   // the live stroke, selection and tool overlays on the upper one. Used for the page and
   // for the writing strip (a magnified view of the zoom box).
   import { paintSheet } from "../../paper/sheetPaint";
+  import { assets } from "../../render/assets";
   import { paintPrepared, paintStrokes } from "../../render/prepared";
   import { COLORS } from "../../styles/tokens";
 
@@ -103,8 +104,12 @@
     }
   }
 
+  // Pictures arrive after their file is read: paint again when one does.
+  let pictures = $state(0);
+  $effect(() => assets.subscribe(() => pictures++));
+
   $effect(() => {
-    void [version, prepared, fade, view, sheet, paint, fontsVersion];
+    void [version, prepared, fade, view, sheet, paint, fontsVersion, pictures];
     drawBelow();
   });
 

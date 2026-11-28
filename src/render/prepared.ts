@@ -1,6 +1,9 @@
 // Strokes ready to paint: geometry plus a Path2D (or pencil stamps) built once,
 // so committed strokes are not rebuilt on every redraw. DOM-dependent.
+import { imageCorners, type ImageGeom } from "../doc/image";
 import { shapeLines, TINT_ALPHA, type Shape } from "../doc/shapes";
+import { COLORS } from "../styles/tokens";
+import { assets } from "./assets";
 import { bboxOf, buildStroke } from "../engine/pipeline";
 import { mulberry32 } from "../engine/random";
 import type { RawSample, StrokeGeometry } from "../engine/types";
@@ -19,6 +22,10 @@ export interface PreparedStroke {
   stamps?: Stamp[];
   /** A shape: an even line along `line`, and a light wash inside `fill` when it is tinted. */
   shape?: { line: Path2D; fill?: Path2D };
+  /** An image: drawn from its file at its box. */
+  image?: { geom: ImageGeom };
+  /** An image's outline: the stroke eraser takes it only from inside (doc/hit.ts). */
+  poly?: { x: number; y: number }[];
 }
 
 export function prepareGeometry(geom: StrokeGeometry, pen: PenPreset, seed: number, id = ""): PreparedStroke {
@@ -41,7 +48,11 @@ export function prepareGeometry(geom: StrokeGeometry, pen: PenPreset, seed: numb
   return out;
 }
 
-export function prepareStroke(s: { raw: RawSample[]; pen: PenPreset; seed: number; id?: string; shape?: Shape; hand?: number }, final: boolean): PreparedStroke {
+export function prepareStroke(s: { raw: RawSample[]; pen: PenPreset; seed: number; id?: string; shape?: Shape; hand?: number; image?: ImageGeom }, final: boolean): PreparedStroke {
+  if (s.image) {
+    const points = s.raw.map((q) => ({ ...q, w: 1 }));
+    return { id: s.id ?? "", geom: { points, bbox: bboxOf(points) }, pen: s.pen, seed: s.seed, image: { geom: s.image }, poly: imageCorners(s.image) };
+  }
   if (s.shape) return prepareShape(s.shape, s.raw, s.pen, s.seed, s.id ?? "");
   return prepareGeometry(buildStroke(s.raw, s.pen, { final, hand: s.hand }), s.pen, s.seed, s.id ?? "");
 }
@@ -70,6 +81,7 @@ function prepareShape(shape: Shape, raw: RawSample[], pen: PenPreset, seed: numb
  * (used to fade strokes about to be erased or moved).
  */
 export function paintPrepared(ctx: CanvasRenderingContext2D, p: PreparedStroke, theme: Theme, alpha = 1): void {
+  if (p.image) return paintImage(ctx, p.image.geom, theme, alpha);
   if (!p.path && !p.stamps && !p.shape) return;
   const color = resolveInk(p.pen.ink, theme);
   ctx.save();
@@ -102,14 +114,34 @@ export function paintPrepared(ctx: CanvasRenderingContext2D, p: PreparedStroke, 
   ctx.restore();
 }
 
-/**
- * Paints strokes in two passes: the "under" layer (highlighter washes) first, then ink,
- * so ink always sits on top of a highlight whatever order they were drawn in.
- */
-export function paintStrokes(ctx: CanvasRenderingContext2D, list: readonly PreparedStroke[], theme: Theme, fade?: ReadonlySet<string>, fadeAlpha = 0.25): void {
-  for (const layer of ["under", "ink"] as const) {
-    for (const p of list) if (p.pen.layer === layer) paintPrepared(ctx, p, theme, fade?.has(p.id) ? fadeAlpha : 1);
+/** An image in its box: turned, mirrored; a quiet placeholder until its file is loaded. */
+function paintImage(ctx: CanvasRenderingContext2D, g: ImageGeom, theme: Theme, alpha: number): void {
+  const w = Math.abs(g.b.x - g.a.x), h = Math.abs(g.b.y - g.a.y);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate((g.a.x + g.b.x) / 2, (g.a.y + g.b.y) / 2);
+  ctx.rotate(g.rot);
+  ctx.scale(g.flipX ? -1 : 1, g.flipY ? -1 : 1);
+  const img = assets.get(g.asset, g.mime);
+  if (img) ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  else {
+    ctx.fillStyle = COLORS[theme]["paper-shade"];
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.strokeStyle = COLORS[theme].line;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-w / 2, -h / 2, w, h);
   }
+  ctx.restore();
+}
+
+/** Pictures first, then highlighter washes, then ink; each group in the order written. */
+export function paintOrder(list: readonly PreparedStroke[]): PreparedStroke[] {
+  return [...list.filter((p) => p.image), ...list.filter((p) => !p.image && p.pen.layer === "under"), ...list.filter((p) => !p.image && p.pen.layer !== "under")];
+}
+
+/** Paints strokes in paint order (pictures, then highlights, then ink), so ink always sits on top. */
+export function paintStrokes(ctx: CanvasRenderingContext2D, list: readonly PreparedStroke[], theme: Theme, fade?: ReadonlySet<string>, fadeAlpha = 0.25): void {
+  for (const p of paintOrder(list)) paintPrepared(ctx, p, theme, fade?.has(p.id) ? fadeAlpha : 1);
 }
 
 function toPath(polys: Polygon[]): Path2D {
