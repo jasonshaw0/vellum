@@ -1,6 +1,7 @@
 // A page with an undo/redo history. Strokes are never mutated: changes
 // replace Stroke objects, so render caches keyed on object identity stay valid.
 import type { PenPreset } from "../pens/types";
+import { shapePen, shapeRaw, translateShape } from "./shapes";
 import { sheetCount, trimSheets, type PaperSize } from "./sheets";
 import type { Page, Stroke } from "./types";
 
@@ -73,7 +74,24 @@ export class PageDoc {
    */
   restyle(ids: string[], pen: PenPreset): void {
     const wanted = new Set(ids);
-    const items = this.#strokes.filter((s) => wanted.has(s.id)).map((before) => ({ before, after: { ...before, pen: structuredClone(pen) } }));
+    const items = this.#strokes
+      .filter((s) => wanted.has(s.id))
+      .map((before) => {
+        // A shape keeps its even line: it takes the pen's ink and width only.
+        if (!before.shape) return { before, after: { ...before, pen: structuredClone(pen) } };
+        const p = shapePen(pen.ink, pen.size);
+        return { before, after: { ...before, pen: p, raw: shapeRaw(before.shape, p.size) } };
+      });
+    if (items.length) this.#do({ kind: "restyle", items });
+  }
+
+  /** Puts changed strokes (same ids) in place of the old ones, as one undo step (reshaping a shape...). */
+  edit(after: Stroke[]): void {
+    const byId = new Map(this.#strokes.map((s) => [s.id, s]));
+    const items = after.flatMap((a) => {
+      const before = byId.get(a.id);
+      return before && before !== a ? [{ before, after: a }] : [];
+    });
     if (items.length) this.#do({ kind: "restyle", items });
   }
 
@@ -195,7 +213,9 @@ export class PageDoc {
   #translate(ids: string[], dx: number, dy: number): void {
     const set = new Set(ids);
     this.#strokes = this.#strokes.map((s) =>
-      set.has(s.id) ? { ...s, raw: s.raw.map((q) => ({ ...q, x: q.x + dx, y: q.y + dy })) } : s,
+      set.has(s.id)
+        ? { ...s, raw: s.raw.map((q) => ({ ...q, x: q.x + dx, y: q.y + dy })), ...(s.shape ? { shape: translateShape(s.shape, dx, dy) } : {}) }
+        : s,
     );
   }
 }

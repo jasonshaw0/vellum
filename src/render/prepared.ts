@@ -1,6 +1,7 @@
 // Strokes ready to paint: geometry plus a Path2D (or pencil stamps) built once,
 // so committed strokes are not rebuilt on every redraw. DOM-dependent.
-import { buildStroke } from "../engine/pipeline";
+import { shapeLines, TINT_ALPHA, type Shape } from "../doc/shapes";
+import { bboxOf, buildStroke } from "../engine/pipeline";
 import { mulberry32 } from "../engine/random";
 import type { RawSample, StrokeGeometry } from "../engine/types";
 import { resolveInk } from "../ink/inks";
@@ -16,6 +17,8 @@ export interface PreparedStroke {
   seed: number;
   path?: Path2D;
   stamps?: Stamp[];
+  /** A shape: an even line along `line`, and a light wash inside `fill` when it is tinted. */
+  shape?: { line: Path2D; fill?: Path2D };
 }
 
 export function prepareGeometry(geom: StrokeGeometry, pen: PenPreset, seed: number, id = ""): PreparedStroke {
@@ -38,8 +41,28 @@ export function prepareGeometry(geom: StrokeGeometry, pen: PenPreset, seed: numb
   return out;
 }
 
-export function prepareStroke(s: { raw: RawSample[]; pen: PenPreset; seed: number; id?: string }, final: boolean): PreparedStroke {
+export function prepareStroke(s: { raw: RawSample[]; pen: PenPreset; seed: number; id?: string; shape?: Shape }, final: boolean): PreparedStroke {
+  if (s.shape) return prepareShape(s.shape, s.raw, s.pen, s.seed, s.id ?? "");
   return prepareGeometry(buildStroke(s.raw, s.pen, { final }), s.pen, s.seed, s.id ?? "");
+}
+
+/** A shape, drawn from its geometry (crisp at any zoom); its outline samples serve hit tests. */
+function prepareShape(shape: Shape, raw: RawSample[], pen: PenPreset, seed: number, id: string): PreparedStroke {
+  const points = raw.map((q) => ({ ...q, w: pen.size }));
+  const line = new Path2D();
+  for (const part of shapeLines(shape, pen.size)) {
+    line.moveTo(part[0]!.x, part[0]!.y);
+    for (const q of part.slice(1)) line.lineTo(q.x, q.y);
+  }
+  let fill: Path2D | undefined;
+  if (shape.fill === "tint" && (shape.kind === "rect" || shape.kind === "ellipse")) {
+    fill = new Path2D();
+    const part = shapeLines(shape, pen.size)[0]!;
+    fill.moveTo(part[0]!.x, part[0]!.y);
+    for (const q of part.slice(1)) fill.lineTo(q.x, q.y);
+    fill.closePath();
+  }
+  return { id, geom: { points, bbox: bboxOf(points) }, pen, seed, shape: { line, fill } };
 }
 
 /**
@@ -47,10 +70,22 @@ export function prepareStroke(s: { raw: RawSample[]; pen: PenPreset; seed: numbe
  * (used to fade strokes about to be erased or moved).
  */
 export function paintPrepared(ctx: CanvasRenderingContext2D, p: PreparedStroke, theme: Theme, alpha = 1): void {
-  if (!p.path && !p.stamps) return;
+  if (!p.path && !p.stamps && !p.shape) return;
   const color = resolveInk(p.pen.ink, theme);
   ctx.save();
-  if (p.path) {
+  if (p.shape) {
+    if (p.shape.fill) {
+      ctx.fillStyle = color;
+      ctx.globalAlpha = TINT_ALPHA * alpha;
+      ctx.fill(p.shape.fill);
+    }
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = p.pen.opacity * alpha;
+    ctx.lineWidth = p.pen.size;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.stroke(p.shape.line);
+  } else if (p.path) {
     ctx.fillStyle = color;
     ctx.globalAlpha = p.pen.opacity * alpha;
     // One path for the whole stroke, so self-overlaps stay one even tint.
@@ -118,7 +153,7 @@ export class StrokeCache {
 
   constructor(private readonly prepare: typeof prepareStroke = prepareStroke) {}
 
-  get(s: { id: string; raw: RawSample[]; pen: PenPreset; seed: number }): PreparedStroke {
+  get(s: { id: string; raw: RawSample[]; pen: PenPreset; seed: number; shape?: Shape }): PreparedStroke {
     const e = this.#entries.get(s.id);
     if (e && e.raw === s.raw && e.pen === s.pen) return e.prepared;
     const prepared = this.prepare(s, true);

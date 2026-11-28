@@ -7,15 +7,16 @@ import { clamp } from "../engine/vec";
 import { parseInk } from "../ink/inks";
 import { ACTION_IDS, MAX_BINDINGS } from "../keys/actions";
 import { parseBinding, sameBinding, type Binding, type KeyBindings } from "../keys/binding";
-import { DEFAULT_ITEMS, DEFAULT_SETTINGS, ERASER_DEFAULTS, LASSO_DEFAULTS, LIMITS, MAX_CUSTOM_INKS, MAX_TOOLS, PEN_DEFAULTS, SIZE_PRESETS, WIDTH_MM, WRITING_KINDS } from "./defaults";
-import type { PaperPattern, Settings, ToolItem, ToolKind, ToolSettings, WritingKind } from "./types";
+import { SHAPE_KINDS, type ShapeKind } from "../doc/shapes";
+import { DEFAULT_ITEMS, DEFAULT_SETTINGS, ERASER_DEFAULTS, LASSO_DEFAULTS, LIMITS, MAX_CUSTOM_INKS, MAX_TOOLS, PEN_DEFAULTS, SHAPE_DEFAULTS, SIZE_PRESETS, WIDTH_MM, WRITING_KINDS } from "./defaults";
+import type { PaperPattern, Settings, ToolItem, ToolKind, ToolSettings, WidthKind } from "./types";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 const obj = (v: unknown): Obj => (isObj(v) ? v : {});
 
 const PATTERNS: PaperPattern[] = ["blank", "ruled", "grid", "dots"];
-const TOOL_KINDS: ToolKind[] = [...WRITING_KINDS, "eraser", "lasso"];
+const TOOL_KINDS: ToolKind[] = [...WRITING_KINDS, "shape", "eraser", "lasso"];
 const COLOR = /^#[0-9a-f]{6}$/i;
 /** Page units before the 1120-wide page (version 1 spacing). */
 const LEGACY_SCALE = 0.7;
@@ -54,6 +55,19 @@ function parseItem(v: unknown, fallbackId: string): ToolItem | null {
   const id = typeof o.id === "string" && o.id ? o.id : fallbackId;
   const backAfter = bool(o.backAfter, false);
   if (kind === "lasso") return { id, kind, mode: o.mode === "rect" ? "rect" : LASSO_DEFAULTS.mode, backAfter };
+  if (kind === "shape") {
+    const d = SHAPE_DEFAULTS, r = WIDTH_MM.shape;
+    return {
+      id,
+      kind,
+      shape: SHAPE_KINDS.includes(o.shape as ShapeKind) ? (o.shape as ShapeKind) : d.shape,
+      ink: parseInk(o.ink) ?? d.ink,
+      mm: num(o.mm, d.mm, [r.min, r.max]),
+      fill: o.fill === "tint" ? "tint" : "none",
+      snap: bool(o.snap, d.snap),
+      backAfter,
+    };
+  }
   if (kind === "eraser") {
     return { id, kind, mm: num(o.mm, ERASER_DEFAULTS.mm, LIMITS.eraserMm), mode: o.mode === "stroke" ? "stroke" : ERASER_DEFAULTS.mode, backAfter };
   }
@@ -83,6 +97,7 @@ function parseItems(t: Obj): ToolItem[] {
   }
   const slots = obj(t.slots);
   return DEFAULT_ITEMS.map((d) => {
+    if (d.kind === "shape") return d;
     if (d.kind === "eraser") return parseItem({ ...d, mm: t.eraserMm, mode: t.eraserMode }, d.id)!;
     if (d.kind === "lasso") return parseItem({ ...d, mode: t.lassoMode }, d.id)!;
     return parseItem({ ...d, ...obj(slots[d.kind]), kind: d.kind, id: d.id }, d.id)!;
@@ -104,9 +119,9 @@ function parseTools(v: unknown): ToolSettings {
 }
 
 /** Five widths per tool, each kept to the tool's range; anything missing takes the default. */
-function parseSizes(v: unknown): Record<WritingKind | "eraser", number[]> {
+function parseSizes(v: unknown): Record<WidthKind, number[]> {
   const o = obj(v);
-  const kinds = [...WRITING_KINDS, "eraser"] as const;
+  const kinds = [...WRITING_KINDS, "shape", "eraser"] as const;
   return Object.fromEntries(
     kinds.map((k) => {
       const d = DEFAULT_SETTINGS.tools.sizes[k];
@@ -114,7 +129,7 @@ function parseSizes(v: unknown): Record<WritingKind | "eraser", number[]> {
       const r = WIDTH_MM[k];
       return [k, Array.from({ length: SIZE_PRESETS }, (_, i) => num(list[i], d[i]!, [r.min, r.max]))];
     }),
-  ) as Record<WritingKind | "eraser", number[]>;
+  ) as Record<WidthKind, number[]>;
 }
 
 export function parseSettings(json: unknown): Settings {

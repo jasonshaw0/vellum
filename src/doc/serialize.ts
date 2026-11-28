@@ -4,6 +4,7 @@
 // Version 3 adds the paper size and sheet count, and named inks in pen snapshots.
 // Versions 1 and 2 were one endless 1600-unit-wide sheet: they open as Infinite paper,
 // scaled to today's 1120-unit page.
+import { parseShape } from "./shapes";
 import type { RawSample } from "../engine/types";
 import { isPaperSize } from "./sheets";
 import { parsePresets } from "../pens/parse";
@@ -26,7 +27,8 @@ const strokeJson = new WeakMap<Stroke, string>();
 function strokeText(s: Stroke): string {
   let t = strokeJson.get(s);
   if (t === undefined) {
-    t = JSON.stringify({ id: s.id, seed: s.seed, pen: s.pen, raw: s.raw.flatMap((q) => [round(q.x), round(q.y), round(q.p), round(q.t)]) });
+    const shape = s.shape && { kind: s.shape.kind, a: [round(s.shape.a.x), round(s.shape.a.y)], b: [round(s.shape.b.x), round(s.shape.b.y)], fill: s.shape.fill };
+    t = JSON.stringify({ id: s.id, seed: s.seed, pen: s.pen, raw: s.raw.flatMap((q) => [round(q.x), round(q.y), round(q.p), round(q.t)]), ...(shape ? { shape } : {}) });
     strokeJson.set(s, t);
   }
   return t;
@@ -59,7 +61,11 @@ function parseStroke(v: unknown, legacy: boolean): Stroke | null {
   }
   const raw: RawSample[] = [];
   for (let i = 0; i < flat.length; i += 4) raw.push({ x: flat[i]! * k, y: flat[i + 1]! * k, p: flat[i + 2]!, t: flat[i + 3]! });
-  return { id: o.id, raw, pen: restored, seed: typeof o.seed === "number" && Number.isFinite(o.seed) ? o.seed : 1 };
+  const stroke: Stroke = { id: o.id, raw, pen: restored, seed: typeof o.seed === "number" && Number.isFinite(o.seed) ? o.seed : 1 };
+  // Shapes came after the legacy formats; a damaged one is kept as plain ink.
+  const shape = legacy ? null : parseShape(o.shape);
+  if (shape) stroke.shape = shape;
+  return stroke;
 }
 
 export type PageRead = { kind: "ok"; page: Page } | { kind: "newer"; page: Page } | { kind: "unreadable" };

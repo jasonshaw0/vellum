@@ -7,11 +7,11 @@ import type { InkRef } from "../ink/inks";
 import { BUILTINS } from "../pens/builtins";
 import type { PresetStore } from "../pens/store";
 import type { PenPreset } from "../pens/types";
-import { ERASER_DEFAULTS, LASSO_DEFAULTS, MAX_CUSTOM_INKS, MAX_TOOLS, PEN_DEFAULTS, WIDTH_MM, WRITING_KINDS } from "../settings/defaults";
-import type { EraserItem, LassoItem, PenItem, ToolItem, ToolKind, ToolSettings, WritingKind } from "../settings/types";
+import { ERASER_DEFAULTS, LASSO_DEFAULTS, MAX_CUSTOM_INKS, MAX_TOOLS, PEN_DEFAULTS, SHAPE_DEFAULTS, WIDTH_MM, WRITING_KINDS } from "../settings/defaults";
+import type { EraserItem, LassoItem, PenItem, ShapeItem, ToolItem, ToolKind, ToolSettings, WidthKind, WritingKind } from "../settings/types";
 
 /** Kinds in the order the "Add tool" menu lists them. */
-export const TOOL_KINDS: readonly ToolKind[] = [...WRITING_KINDS, "eraser", "lasso"];
+export const TOOL_KINDS: readonly ToolKind[] = [...WRITING_KINDS, "shape", "eraser", "lasso"];
 
 export const TOOL_LABELS: Record<ToolKind, string> = {
   fountain: "Fountain",
@@ -19,12 +19,16 @@ export const TOOL_LABELS: Record<ToolKind, string> = {
   brush: "Brush pen",
   pencil: "Pencil",
   highlighter: "Highlighter",
+  shape: "Shape",
   eraser: "Eraser",
   lasso: "Lasso",
 };
 
 export const isWriting = (k: ToolKind): k is WritingKind => (WRITING_KINDS as readonly string[]).includes(k);
 export const isPen = (t: ToolItem): t is PenItem => isWriting(t.kind);
+export const isShape = (t: ToolItem): t is ShapeItem => t.kind === "shape";
+/** Tools with an ink: pens and the shape tool. */
+export const hasInk = (t: ToolItem): t is PenItem | ShapeItem => isPen(t) || isShape(t);
 export const isEraser = (t: ToolItem): t is EraserItem => t.kind === "eraser";
 export const isLasso = (t: ToolItem): t is LassoItem => t.kind === "lasso";
 
@@ -57,6 +61,7 @@ export function itemLabel(tools: ToolSettings, item: ToolItem): string {
 export function newItem(kind: ToolKind, id: string): ToolItem {
   if (kind === "eraser") return { id, kind, ...ERASER_DEFAULTS };
   if (kind === "lasso") return { id, kind, ...LASSO_DEFAULTS };
+  if (kind === "shape") return { id, kind, ...SHAPE_DEFAULTS };
   return { id, kind, ...PEN_DEFAULTS[kind] };
 }
 
@@ -76,7 +81,7 @@ export function itemWidth(item: ToolItem): number | null {
 }
 
 /** Width kept to the tool's range, rounded to hundredths of a millimetre. */
-export function clampWidth(kind: WritingKind | "eraser", mm: number): number {
+export function clampWidth(kind: WidthKind, mm: number): number {
   const r = WIDTH_MM[kind];
   const v = Math.min(r.max, Math.max(r.min, mm));
   return Math.round(v * 100) / 100;
@@ -97,7 +102,7 @@ export function stepItemWidth(tools: ToolSettings, id: string, dir: 1 | -1): Too
 }
 
 export function setItemInk(tools: ToolSettings, id: string, ink: InkRef): ToolSettings {
-  return updateItem(tools, id, (t) => (isPen(t) ? { ...t, ink } : t));
+  return updateItem(tools, id, (t) => (hasInk(t) ? { ...t, ink } : t));
 }
 
 export function assignPreset(tools: ToolSettings, id: string, presetId: string): ToolSettings {

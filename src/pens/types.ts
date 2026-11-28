@@ -11,7 +11,7 @@ export interface PenPreset {
   name: string;
   builtin: boolean;
   renderer: RendererKind;
-  /** A named ink (re-mapped per theme) or a custom "#rrggbb". */
+  /** A named ink or a custom "#rrggbb". */
   ink: InkRef;
   /** Nominal stroke width in page units. */
   size: number;

@@ -14,6 +14,8 @@ export interface OverlayState {
   hoverOn: "page" | "strip" | null;
   /** The dashed x-height line in the strip. */
   stripGuide: boolean;
+  /** The picked shape's handles (page units). */
+  handles: Vec[];
   box: ZoomBox;
   /** Pen position in page units while it is over where it writes. */
   hover: Vec | null;
@@ -36,6 +38,16 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 export function paintTools(ctx: CanvasRenderingContext2D, v: ViewTransform, s: OverlayState): void {
   const c = COLORS[s.theme];
   const px = 1 / v.scale;
+  // A picked shape's handles: small rings in the selection colour.
+  for (const h of s.handles) {
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, 5.5 * px, 0, Math.PI * 2);
+    ctx.fillStyle = s.paper;
+    ctx.fill();
+    ctx.lineWidth = 1.75 * px;
+    ctx.strokeStyle = c.oxblood;
+    ctx.stroke();
+  }
   if (s.lassoPath.length > 1) {
     ctx.strokeStyle = c.oxblood;
     ctx.lineWidth = 1.5 * px;

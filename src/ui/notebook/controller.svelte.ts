@@ -2,17 +2,34 @@
 // tools, pen gestures, keys and the wheel. The screen component wires pointer events and
 // canvases to it; tests drive it directly.
 import { eraseStroke } from "../../doc/erase";
+import {
+  constrain,
+  hitShape,
+  inkPoints,
+  measure,
+  MIN_SHAPE,
+  moveHandle,
+  shapeHandles,
+  shapePenMm,
+  shapeStroke,
+  snapToPoint,
+  translateShape,
+  type Shape,
+  type ShapeFill,
+  type ShapeKind,
+} from "../../doc/shapes";
 import { eraserHits, lassoSelect, selectionBounds } from "../../doc/hit";
 import type { PageDoc } from "../../doc/pageDoc";
 import type { Stroke } from "../../doc/types";
 import { lastLine, sheetBounds, sheetOf, type SheetBounds } from "../../doc/sheets";
-import { mmToUnits, PAGE_WIDTH } from "../../engine/constants";
+import { mmToUnits, PAGE_WIDTH, unitsToMm } from "../../engine/constants";
 import type { BBox, RawSample, Vec } from "../../engine/types";
 import type { ActionId } from "../../keys/actions";
 import type { PresetStore } from "../../pens/store";
 import type { PenPreset } from "../../pens/types";
 import { prepareStroke, StrokeCache, type PreparedStroke } from "../../render/prepared";
-import type { PenItem, Settings, ToolItem, ToolKind, ToolSettings } from "../../settings/types";
+import type { InkRef } from "../../ink/inks";
+import type { PenItem, Settings, ShapeItem, ToolItem, ToolKind, ToolSettings } from "../../settings/types";
 import {
   activeItem,
   effectivePen,
@@ -20,6 +37,7 @@ import {
   isEraser,
   isLasso,
   isPen,
+  isShape,
   isWriting,
   itemById,
   nthItem,
@@ -117,6 +135,23 @@ export class NotebookController {
   #cuts = new Map<string, Stroke[]>();
   #pieceOf = new Map<string, string>();
   #lassoStart: Vec | null = null;
+
+  // ---------- shapes ----------
+  /** Shift is held (square boxes, round ellipses, lines at 45°). */
+  shiftHeld = $state(false);
+  /** The shape picked with the shape tool (its handles show). */
+  shapeSel: string | null = $state(null);
+  /** A shape being reshaped or moved, shown in place of the stroke until the pen lifts. */
+  shapeDraft: Stroke | null = $state.raw(null);
+  /** The readout beside the pen while drawing or reshaping: "31 mm · snapped 60°". */
+  shapeHint: { at: Vec; text: string; snapped: string | null } | null = $state.raw(null);
+  #shapeOp:
+    | { kind: "draw"; a: Vec; last: Vec; draft: Stroke | null }
+    | { kind: "handle"; before: Stroke & { shape: Shape }; index: number }
+    | { kind: "move"; before: Stroke & { shape: Shape }; start: Vec }
+    | null = null;
+  /** Ends and corners of other ink, gathered at pen-down, for snapping. */
+  #snapPts: Vec[] = [];
   drag: { start: Vec; dx: number; dy: number } | null = $state.raw(null);
   panHeld = $state(false);
   pan: { screen: Vec; scale: number; box: ZoomBox; cam: PageCam } | null = $state.raw(null);
@@ -267,7 +302,9 @@ export class NotebookController {
 
   prepared: PreparedStroke[] = $derived.by(() => {
     void this.docVersion;
-    const strokes = this.eraseView ?? this.doc.strokes;
+    const draft = this.shapeDraft;
+    const base = this.eraseView ?? this.doc.strokes;
+    const strokes = draft ? base.map((s) => (s.id === draft.id ? draft : s)) : base;
     const list = strokes.map((s) => this.#cache.get(s));
     this.#cache.prune(new Set(strokes.map((s) => s.id)));
     return list;
@@ -495,6 +532,7 @@ export class NotebookController {
       this.selection = [];
       this.applyId = null;
     }
+    if (t.kind !== "shape") this.shapeSel = null;
     if (isPen(t)) this.lastPen = id;
     if (id !== this.activeId) this.#updateTools((x) => ({ ...x, active: id }));
   }
@@ -569,6 +607,114 @@ export class NotebookController {
     return ids.length;
   }
 
+  // ---------- shapes ----------
+  get #shapeTool(): ShapeItem | null {
+    const t = this.item;
+    return isShape(t) ? t : null;
+  }
+  /** 10 screen pixels, in page units, through the view the pen is using. */
+  get #snapRadius(): number {
+    return 10 / this.input.view().scale;
+  }
+
+  /** The shape whose handles show: picked with the shape tool, or the lasso's only selection. */
+  get editShape(): (Stroke & { shape: Shape }) | null {
+    void this.docVersion;
+    const id = this.tool === "shape" ? this.shapeSel : this.tool === "lasso" && this.liveSelection.length === 1 ? this.liveSelection[0]! : null;
+    const s = id ? this.doc.strokes.find((x) => x.id === id) : undefined;
+    return s?.shape ? (s as Stroke & { shape: Shape }) : null;
+  }
+  /** Its handles as they are now (following a drag). */
+  get handles(): Vec[] {
+    const s = this.shapeDraft ?? this.editShape;
+    return s?.shape && !this.drag ? shapeHandles(s.shape) : [];
+  }
+
+  /** Pen-down on the edited shape: a handle reshapes it; its line (shape tool) moves it. */
+  #startShapeEdit(s: Vec, t: "shape" | "lasso"): boolean {
+    const sel = this.editShape;
+    if (!sel || this.readonly) return false;
+    const r = this.#snapRadius * 1.4;
+    const index = shapeHandles(sel.shape).findIndex((h) => Math.hypot(h.x - s.x, h.y - s.y) <= r);
+    this.#snapPts = inkPoints(this.doc.strokes, sel.id);
+    if (index >= 0) this.#shapeOp = { kind: "handle", before: sel, index };
+    else if (t === "shape" && hitShape(sel.shape, sel.pen.size, s, this.#snapRadius)) this.#shapeOp = { kind: "move", before: sel, start: { x: s.x, y: s.y } };
+    else return false;
+    return true;
+  }
+
+  #moveShape(last: Vec): void {
+    const op = this.#shapeOp!;
+    const snapOn = this.#shapeTool?.snap ?? true;
+    if (op.kind === "move") {
+      const shape = translateShape(op.before.shape, last.x - op.start.x, last.y - op.start.y);
+      this.shapeDraft = shapeStroke(op.before.id, shape, op.before.pen, op.before.seed);
+      this.shapeHint = null;
+      return;
+    }
+    const kind: ShapeKind = op.kind === "draw" ? this.#shapeTool!.shape : op.before.shape.kind;
+    // The fixed point the far end is measured from: where the drawing began, or the other end/corner.
+    const from = op.kind === "draw" ? op.a : shapeHandles(op.before.shape)[kind === "line" || kind === "arrow" ? 1 - op.index : (op.index + 2) % 4]!;
+    const onInk = snapOn ? snapToPoint(last, this.#snapPts, this.#snapRadius) : null;
+    const c = onInk ? { b: onInk, snapped: null } : constrain(kind, from, last, { square: this.shiftHeld, snapAngle: snapOn });
+    let shape: Shape;
+    let stroke: Stroke;
+    if (op.kind === "draw") {
+      const t = this.#shapeTool!;
+      shape = { kind, a: op.a, b: c.b, fill: t.fill };
+      stroke = shapeStroke(op.draft?.id ?? crypto.randomUUID(), shape, shapePenMm(t.ink, t.mm), this.doc.strokes.length + 1);
+      op.draft = stroke;
+      op.last = last;
+      this.live = this.#prepare(stroke, false);
+    } else {
+      shape = moveHandle(op.before.shape, op.index, c.b);
+      stroke = shapeStroke(op.before.id, shape, op.before.pen, op.before.seed);
+      this.shapeDraft = stroke;
+    }
+    this.shapeHint = { at: c.b, text: measure(shape), snapped: onInk ? "on ink" : c.snapped !== null ? `snapped ${c.snapped}°` : null };
+  }
+
+  #endShape(): void {
+    const op = this.#shapeOp!;
+    this.#shapeOp = null;
+    this.shapeHint = null;
+    this.live = null;
+    if (op.kind === "draw") {
+      const d = op.draft;
+      const len = d?.shape ? Math.hypot(d.shape.b.x - d.shape.a.x, d.shape.b.y - d.shape.a.y) : 0;
+      if (d && len >= MIN_SHAPE && !this.readonly) {
+        this.doc.add(d);
+        this.#changed();
+        this.shapeSel = d.id;
+        if (this.#shapeTool?.backAfter) this.backToPen();
+      } else {
+        // A tap: pick the topmost shape under the pen, or let go of the one picked.
+        const tol = this.#snapRadius;
+        const hit = [...this.doc.strokes].reverse().find((s) => s.shape && hitShape(s.shape, s.pen.size, op.a, tol));
+        this.shapeSel = hit?.id ?? null;
+      }
+      return;
+    }
+    const d = this.shapeDraft;
+    this.shapeDraft = null;
+    if (d && !this.readonly) {
+      this.doc.edit([d]);
+      this.#changed();
+      if (op.kind === "move" || this.tool === "lasso") this.#lassoDone();
+    }
+  }
+
+  /** Changes the picked shape: its kind, fill, ink or width (one undo step). */
+  editShapeStyle(patch: { kind?: ShapeKind; fill?: ShapeFill; ink?: InkRef; mm?: number }): boolean {
+    const s = this.editShape;
+    if (!s || this.readonly) return false;
+    const shape: Shape = { ...s.shape, ...(patch.kind ? { kind: patch.kind } : {}), ...(patch.fill ? { fill: patch.fill } : {}) };
+    const pen = shapePenMm(patch.ink ?? s.pen.ink, patch.mm ?? unitsToMm(s.pen.size));
+    this.doc.edit([shapeStroke(s.id, shape, pen, s.seed)]);
+    this.#changed();
+    return true;
+  }
+
   /** Redraws the selected strokes with a pen (undoable). */
   applyPen(): boolean {
     if (this.readonly || !this.liveSelection.length) return false;
@@ -607,6 +753,15 @@ export class NotebookController {
   #start(t: Gesture, s: RawSample): void {
     this.input.freeze();
     this.inGesture = true;
+    if ((t === "shape" || t === "lasso") && this.#startShapeEdit(s, t)) return;
+    if (t === "shape") {
+      this.#snapPts = this.#shapeTool?.snap ? inkPoints(this.doc.strokes) : [];
+      const a = snapToPoint(s, this.#snapPts, this.#snapRadius) ?? { x: s.x, y: s.y };
+      this.#shapeOp = { kind: "draw", a, last: a, draft: null };
+      // A new shape lets go of the picked one (a tap picks one again).
+      this.shapeSel = null;
+      return;
+    }
     if (t === "pan") {
       const v = this.input.view();
       this.pan = { screen: pageToScreen(v, s), scale: v.scale, box: this.box, cam: this.cam };
@@ -655,6 +810,7 @@ export class NotebookController {
   #move(t: Gesture, samples: RawSample[], predicted: RawSample[]): void {
     const last = samples[samples.length - 1];
     if (!last) return;
+    if (this.#shapeOp) return this.#moveShape(last);
     if (t === "box") {
       const d = this.boxDrag;
       if (d) this.#setBoxQuiet(moveBox(d.box, last.x - d.start.x, last.y - d.start.y, this.env));
@@ -692,6 +848,7 @@ export class NotebookController {
   #end(t: Gesture): void {
     this.input.release();
     this.inGesture = false;
+    if (this.#shapeOp) return this.#endShape();
     if (t === "pan") {
       this.pan = null;
       return;
@@ -827,6 +984,12 @@ export class NotebookController {
       case "size5":
         return this.sizePreset(Number(a.slice(4)));
       case "deleteSelection":
+        if (!this.readonly && this.tool === "shape" && this.editShape) {
+          this.doc.remove([this.editShape.id]);
+          this.shapeSel = null;
+          this.#changed();
+          return true;
+        }
         if (this.readonly || !this.liveSelection.length) return false;
         this.doc.remove(this.liveSelection);
         this.selection = [];
@@ -834,7 +997,8 @@ export class NotebookController {
         this.#lassoDone();
         return true;
       case "escape":
-        if (this.liveSelection.length) {
+        if (this.shapeSel) this.shapeSel = null;
+        else if (this.liveSelection.length) {
           this.selection = [];
           this.applyId = null;
         } else if (this.focus) this.setFocus(false);

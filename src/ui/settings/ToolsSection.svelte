@@ -3,6 +3,7 @@
   // eraser's or lasso's mode and whether it goes back to the pen after use), with buttons to
   // move, duplicate and remove it, and to add tools. Then the five width presets per kind
   // (Alt+1…5).
+  import { SHAPE_KINDS, SHAPE_LABELS } from "../../doc/shapes";
   import { inkCss, inkLabel } from "../../ink/inks";
   import type { PresetStore } from "../../pens/store";
   import { MAX_TOOLS, SIZE_PRESETS, WIDTH_MM, WRITING_KINDS } from "../../settings/defaults";
@@ -51,7 +52,7 @@
   }
   const change = (it: ToolItem) => edit((t) => updateItem(t, it.id, () => it));
 
-  const sizeKinds = [...WRITING_KINDS, "eraser"] as const;
+  const sizeKinds = [...WRITING_KINDS, "shape", "eraser"] as const;
   function setPreset(k: (typeof sizeKinds)[number], i: number, raw: string) {
     const v = Number(raw);
     if (!Number.isFinite(v) || v <= 0) return;
@@ -116,6 +117,36 @@
           onchange={(mode) => change({ ...l, mode })}
         />
         <label class="back"><span>Back to pen after moving, deleting or redrawing</span><Toggle checked={l.backAfter} label="Back to the pen after moving, deleting or redrawing" onchange={(backAfter) => change({ ...l, backAfter })} /></label>
+      {:else if it.kind === "shape"}
+        {@const sh = it}
+        <SegmentedControl
+          size="sm"
+          label="Shape"
+          value={sh.shape}
+          options={SHAPE_KINDS.map((k) => ({ value: k, label: SHAPE_LABELS[k] }))}
+          onchange={(shape) => change({ ...sh, shape })}
+        />
+        <StrokeControl
+          orientation="horizontal"
+          value={sh.mm}
+          min={WIDTH_MM.shape.min}
+          max={WIDTH_MM.shape.max}
+          step={WIDTH_MM.shape.step}
+          ink={sh.ink}
+          onchange={(mm) => edit((t) => setItemWidth(t, sh.id, mm))}
+        />
+        <SegmentedControl
+          size="sm"
+          label="Fill"
+          value={sh.fill}
+          options={[
+            { value: "none" as const, label: "No fill" },
+            { value: "tint" as const, label: "Tint" },
+          ]}
+          onchange={(fill) => change({ ...sh, fill })}
+        />
+        <label class="back"><span>Snap</span><Toggle checked={sh.snap} label="Snap angles and to nearby ink" onchange={(snap) => change({ ...sh, snap })} /></label>
+        <label class="back"><span>Back to pen after one shape</span><Toggle checked={sh.backAfter} label="Back to the pen after one shape" onchange={(backAfter) => change({ ...sh, backAfter })} /></label>
       {:else}
         {@const pen = it}
         <label class="preset">

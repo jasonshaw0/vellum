@@ -1,6 +1,6 @@
 import { LINE_SPACING } from "../engine/constants";
 import { DEFAULT_BINDINGS } from "../keys/binding";
-import type { EraserItem, LassoItem, PenItem, Settings, ToolItem, WritingKind } from "./types";
+import type { EraserItem, LassoItem, PenItem, Settings, ShapeItem, ToolItem, WidthKind, WritingKind } from "./types";
 
 export const WRITING_KINDS: readonly WritingKind[] = ["fountain", "fineliner", "brush", "pencil", "highlighter"];
 
@@ -14,10 +14,12 @@ export const PEN_DEFAULTS: Record<WritingKind, Omit<PenItem, "id" | "kind">> = {
 };
 export const ERASER_DEFAULTS: Omit<EraserItem, "id" | "kind"> = { mm: 3, mode: "pixel", backAfter: false };
 export const LASSO_DEFAULTS: Omit<LassoItem, "id" | "kind"> = { mode: "free", backAfter: false };
+export const SHAPE_DEFAULTS: Omit<ShapeItem, "id" | "kind"> = { shape: "line", ink: "blue", mm: 0.6, fill: "none", snap: true, backAfter: false };
 
 /** The case as it comes: one of each tool (ids are the kinds). */
 export const DEFAULT_ITEMS: ToolItem[] = [
   ...WRITING_KINDS.map((k): PenItem => ({ id: k, kind: k, ...PEN_DEFAULTS[k] })),
+  { id: "shape", kind: "shape", ...SHAPE_DEFAULTS },
   { id: "eraser", kind: "eraser", ...ERASER_DEFAULTS },
   { id: "lasso", kind: "lasso", ...LASSO_DEFAULTS },
 ];
@@ -25,7 +27,8 @@ export const DEFAULT_ITEMS: ToolItem[] = [
 /** How many width presets each tool has (Alt+1…). */
 export const SIZE_PRESETS = 5;
 
-export const DEFAULT_SIZES: Record<WritingKind | "eraser", number[]> = {
+export const DEFAULT_SIZES: Record<WidthKind, number[]> = {
+  shape: [0.4, 0.6, 1, 1.6, 2.4],
   fountain: [0.4, 0.6, 0.8, 1.2, 2],
   fineliner: [0.2, 0.4, 0.6, 1, 1.6],
   brush: [0.6, 1, 1.6, 2.6, 4],
@@ -55,7 +58,8 @@ export const LIMITS = {
 } as const;
 
 /** Width ranges per tool, in millimetres (the stroke control's limits and step). */
-export const WIDTH_MM: Record<WritingKind | "eraser", { min: number; max: number; step: number }> = {
+export const WIDTH_MM: Record<WidthKind, { min: number; max: number; step: number }> = {
+  shape: { min: 0.2, max: 6, step: 0.2 },
   fountain: { min: 0.2, max: 3, step: 0.2 },
   fineliner: { min: 0.2, max: 3, step: 0.2 },
   brush: { min: 0.4, max: 6, step: 0.2 },

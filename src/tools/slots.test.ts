@@ -26,8 +26,8 @@ const pen = (t: typeof tools, id: string) => itemById(t, id) as PenItem;
 
 describe("the tool case", () => {
   it("numbers the tools 1-n in case order", () => {
-    expect([1, 2, 3, 4, 5, 6, 7].map((n) => nthItem(tools, n)?.kind)).toEqual(["fountain", "fineliner", "brush", "pencil", "highlighter", "eraser", "lasso"]);
-    expect(nthItem(tools, 8)).toBeNull();
+    expect([1, 2, 3, 4, 5, 6, 7, 8].map((n) => nthItem(tools, n)?.kind)).toEqual(["fountain", "fineliner", "brush", "pencil", "highlighter", "shape", "eraser", "lasso"]);
+    expect(nthItem(tools, 9)).toBeNull();
   });
 
   it("writes with the tool's preset in its ink and width", () => {

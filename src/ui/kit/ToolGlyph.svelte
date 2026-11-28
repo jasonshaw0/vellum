@@ -8,9 +8,10 @@
   import highlighter from "../../assets/tools/highlighter.svg";
   import lasso from "../../assets/tools/lasso.svg";
   import pencil from "../../assets/tools/pencil.svg";
+  import shape from "../../assets/tools/shape.svg";
   import type { ToolKind } from "../../settings/types";
 
-  const ART: Record<ToolKind, string> = { fountain, fineliner, brush, pencil, highlighter, eraser, lasso };
+  const ART: Record<ToolKind, string> = { fountain, fineliner, brush, pencil, highlighter, shape, eraser, lasso };
   /** Width / length of the drawings. */
   export const GLYPH_RATIO = 48 / 240;
 </script>

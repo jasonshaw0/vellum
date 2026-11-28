@@ -1,5 +1,6 @@
 import type { RawSample } from "../engine/types";
 import type { PenPreset } from "../pens/types";
+import type { Shape } from "./shapes";
 import type { PaperSize } from "./sheets";
 
 /** A stroke keeps what the pen reported plus a copy of the pen it was written with. */
@@ -8,6 +9,8 @@ export interface Stroke {
   raw: RawSample[];
   pen: PenPreset;
   seed: number;
+  /** A shape (line, arrow, rectangle, ellipse): drawn from this, its raw samples run along its outline. */
+  shape?: Shape;
 }
 
 /**

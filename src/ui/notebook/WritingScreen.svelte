@@ -13,14 +13,19 @@
   import type { PresetStore } from "../../pens/store";
   import { LIMITS } from "../../settings/defaults";
   import { MAX_TOOLS } from "../../settings/defaults";
-  import type { EraserItem, LassoItem, ToolItem } from "../../settings/types";
+  import type { EraserItem, LassoItem, ShapeItem, ToolItem } from "../../settings/types";
+  import { pageToScreen } from "../../view/mapper";
+  import ShapeOptions from "./ShapeOptions.svelte";
   import { COLORS, FONTS } from "../../styles/tokens";
   import {
     addItem,
     duplicateItem,
+    clampWidth,
+    hasInk,
     isEraser,
     isLasso,
     isPen,
+    isShape,
     itemById,
     itemLabel,
     moveItem,
@@ -138,6 +143,7 @@
     moving: ctl.drag ? ctl.prepared.filter((x) => ctl.liveSelection.includes(x.id)) : [],
     pitch: ctl.pitch,
     advanceZone: s.writing.advanceZone,
+    handles: ctl.handles,
     cursor: s.appearance.cursor,
   });
   const pageOverlay = $derived.by(() => {
@@ -173,16 +179,26 @@
       x.tools = fn($state.snapshot(x.tools) as typeof s.tools);
     });
   }
+  /** With the shape tool, a picked shape takes the ink and width too. */
+  const shapePicked = $derived(ctl.tool === "shape" && ctl.editShape !== null);
   function setInk(ink: InkRef) {
     const id = shownId;
     editTools((t) => {
       const next = setItemInk(t, id, ink);
       return ink.startsWith("#") ? pushCustomInk(next, ink) : next;
     });
+    if (shapePicked) ctl.editShapeStyle({ ink });
   }
   function setWidth(mm: number) {
     const id = shownId;
     editTools((t) => setItemWidth(t, id, mm));
+    if (shapePicked) ctl.editShapeStyle({ mm: clampWidth("shape", mm) });
+  }
+  function setShapeTool(it: ShapeItem) {
+    const before = itemById(s.tools, it.id);
+    editTools((t) => updateItem(t, it.id, () => it));
+    // Fill changes the picked shape as well (the shape buttons only choose what comes next).
+    if (shapePicked && before && isShape(before) && it.fill !== before.fill) ctl.editShapeStyle({ fill: it.fill });
   }
   const addItems = (): MenuItem[] =>
     TOOL_KINDS.map((k) => ({
@@ -230,10 +246,16 @@
     const t = toolOpts ? itemById(s.tools, toolOpts.id) : undefined;
     return t && (isEraser(t) || isLasso(t)) ? t : null;
   });
+  const shapeOpts = $derived.by(() => {
+    const t = toolOpts ? itemById(s.tools, toolOpts.id) : undefined;
+    return t && isShape(t) ? t : null;
+  });
   const pickerItem = $derived.by(() => {
     const t = picker ? itemById(s.tools, picker.id) : undefined;
-    return t && isPen(t) ? t : null;
+    return t && hasInk(t) ? t : null;
   });
+  /** The shape readout, on screen beside the pen. */
+  const hintAt = $derived(ctl.shapeHint ? pageToScreen(ctl.inputView, ctl.shapeHint.at) : null);
 
   // ---------- the Focus toolbar: where it floats, and whether it is folded ----------
   const DOCK_KEY = "vellum.focus.dock";
@@ -310,6 +332,7 @@
     if (!surface || covered) return;
     const el = surface;
     const syncPan = (e: PointerEvent) => {
+      ctl.shiftHeld = e.shiftKey;
       for (const b of keys.pan) {
         const held = heldFromPointer(b, e);
         if (held !== null) {
@@ -352,6 +375,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    if (e.key === "Shift") ctl.shiftHeld = true;
     if (covered || e.defaultPrevented) return;
     if (e.key === "F2" && !ctl.readonly) {
       p.onnote({ kind: "rename" });
@@ -383,11 +407,15 @@
     window.addEventListener("resize", onResize);
     window.addEventListener("wheel", onWheel, { passive: false });
     const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === "Shift") ctl.shiftHeld = false;
       if (!keys.pan.some((b) => matches(b, keyInput(e)))) return;
       ctl.panHeld = false;
       e.preventDefault();
     };
-    const onBlur = () => (ctl.panHeld = false);
+    const onBlur = () => {
+      ctl.panHeld = false;
+      ctl.shiftHeld = false;
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
@@ -572,6 +600,23 @@
   {/if}
 </div>
 
+{#if ctl.shapeHint && hintAt}
+  <div class="shape-hint" style:left="{hintAt.x + 14}px" style:top="{hintAt.y - 34}px" aria-live="polite">
+    <b>{ctl.shapeHint.text}</b>{#if ctl.shapeHint.snapped}<span>{ctl.shapeHint.snapped}</span>{/if}
+  </div>
+{/if}
+
+{#if toolOpts && shapeOpts}
+  <ShapeOptions
+    item={shapeOpts}
+    title={itemLabel(s.tools, shapeOpts)}
+    anchor={toolOpts.anchor}
+    placement={toolOpts.placement}
+    onchange={setShapeTool}
+    onclose={() => (toolOpts = null)}
+  />
+{/if}
+
 {#if toolOpts && optsItem}
   <ToolOptions
     item={optsItem}
@@ -607,6 +652,31 @@
 {/if}
 
 <style>
+  .shape-hint {
+    position: fixed;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--ui-ink);
+    color: var(--paper);
+    font: 500 12px/16px var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  }
+  .shape-hint span {
+    color: var(--brass);
+  }
+  .shape-hint span::before {
+    content: "·";
+    margin-right: 6px;
+    color: var(--paper);
+    opacity: 0.6;
+  }
   .desk {
     position: fixed;
     inset: 0;

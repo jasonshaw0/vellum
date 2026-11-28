@@ -10,6 +10,7 @@ import type { PreparedStroke } from "../../render/prepared";
 import { parseSettings } from "../../settings/parse";
 import type { Settings } from "../../settings/types";
 import { lineOf } from "../../view/zoomBox";
+import { pageToScreen } from "../../view/mapper";
 import { NotebookController, STORAGE } from "./controller.svelte";
 
 // Geometry without Path2D, so strokes can be hit-tested in node.
@@ -113,14 +114,14 @@ describe("NotebookController", () => {
     expect(t.c.box.x).toBeGreaterThan(x0);
   });
 
-  it("picks tools with keys 1–7 and toggles eraser and lasso back to the last pen", () => {
+  it("picks tools by key and toggles eraser and lasso back to the last pen", () => {
     t.c.run("slot3");
     expect(t.c.tool).toBe("brush");
     t.c.run("eraser");
     expect(t.c.tool).toBe("eraser");
     t.c.run("eraser");
     expect(t.c.tool).toBe("brush");
-    t.c.run("slot7");
+    t.c.run("slot8");
     expect(t.c.tool).toBe("lasso");
     t.c.run("escape");
     expect(t.c.tool).toBe("brush");
@@ -129,7 +130,7 @@ describe("NotebookController", () => {
   it("in stroke mode, erases whole strokes the eraser passes over", () => {
     penStroke(t.c, [stripPoint(t.c, 0.2, 0.6), stripPoint(t.c, 0.4, 0.6)]);
     t.c.editItem("eraser", (x) => ({ ...x, mode: "stroke" }) as typeof x);
-    t.c.run("slot6");
+    t.c.run("slot7");
     penStroke(t.c, [stripPoint(t.c, 0.3, 0.3), stripPoint(t.c, 0.3, 0.9)]);
     expect(t.doc.strokes).toHaveLength(0);
   });
@@ -138,7 +139,7 @@ describe("NotebookController", () => {
     const line = Array.from({ length: 21 }, (_, i) => stripPoint(t.c, 0.1 + i * 0.03, 0.6));
     penStroke(t.c, line);
     const id = t.doc.strokes[0]!.id;
-    t.c.run("slot6");
+    t.c.run("slot7");
     expect(t.c.eraser?.mode).toBe("pixel");
     const [x, y0] = stripPoint(t.c, 0.4, 0.3), [, y1] = stripPoint(t.c, 0.4, 0.9);
     t.c.accept(x, y0);
@@ -169,7 +170,7 @@ describe("NotebookController", () => {
     expect(mmOf("fountain")).toBeGreaterThan(mm);
     t.c.run("size5");
     expect(mmOf("fountain")).toBe(t.settings.current.tools.sizes.fountain[4]);
-    t.c.run("slot6");
+    t.c.run("slot7");
     t.c.run("size1");
     expect(mmOf("eraser")).toBe(t.settings.current.tools.sizes.eraser[0]);
     t.c.run("lasso");
@@ -198,7 +199,51 @@ describe("NotebookController", () => {
     });
     t.c.run("slot2");
     expect(t.c.activeId).toBe("f2");
-    expect(t.c.run("slot9")).toBe(false);
+    expect(t.c.run("slot9")).toBe(true);
+    expect(t.c.tool).toBe("lasso");
+  });
+
+  it("draws a shape with the shape tool, picks it with a tap, and reshapes it by a handle", () => {
+    t.c.setStrip(false);
+    t.c.run("slot6");
+    expect(t.c.tool).toBe("shape");
+    const r = t.c.sheetRect;
+    const P = (fx: number, fy: number): [number, number] => [r.x + r.w * fx, r.y + r.h * fy];
+    penStroke(t.c, [P(0.3, 0.3), P(0.45, 0.31), P(0.6, 0.3)]);
+    expect(t.doc.strokes).toHaveLength(1);
+    const s = t.doc.strokes[0]!;
+    expect(s.shape?.kind).toBe("line");
+    // Nearly level: snapped to 0°.
+    expect(s.shape!.b.y).toBeCloseTo(s.shape!.a.y);
+    expect(t.c.handles).toHaveLength(2);
+    // Let go of it, then tap it to pick it again.
+    t.c.run("escape");
+    expect(t.c.handles).toHaveLength(0);
+    penStroke(t.c, [P(0.45, 0.3)]);
+    expect(t.c.editShape?.id).toBe(s.id);
+    // Drag its far end down: one undo step puts it back.
+    const end = pageToScreen(t.c.pageT, s.shape!.b);
+    penStroke(t.c, [[end.x, end.y], [end.x, end.y + 60]]);
+    expect(t.doc.strokes[0]!.shape!.b.y).toBeGreaterThan(s.shape!.b.y + 10);
+    t.c.run("undo");
+    expect(t.doc.strokes[0]!.shape!.b.y).toBeCloseTo(s.shape!.b.y);
+    // Delete removes the picked shape.
+    penStroke(t.c, [P(0.45, 0.3)]);
+    expect(t.c.run("deleteSelection")).toBe(true);
+    expect(t.doc.strokes).toHaveLength(0);
+  });
+
+  it("makes a square with Shift, and goes back to the pen after one shape when asked", () => {
+    t.c.setStrip(false);
+    t.c.run("slot2");
+    t.c.editItem("shape", (x) => ({ ...x, shape: "rect", backAfter: true }) as typeof x);
+    t.c.run("slot6");
+    t.c.shiftHeld = true;
+    const r = t.c.sheetRect;
+    penStroke(t.c, [[r.x + 200, r.y + 200], [r.x + 400, r.y + 260]]);
+    const sh = t.doc.strokes[0]!.shape!;
+    expect(Math.abs(sh.b.x - sh.a.x)).toBeCloseTo(Math.abs(sh.b.y - sh.a.y));
+    expect(t.c.tool).toBe("fineliner");
   });
 
   it("clears the current sheet, undoably", () => {

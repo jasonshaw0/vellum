@@ -17,7 +17,7 @@
   import { caseInks, inkCss, inkLabel, type InkRef } from "../../ink/inks";
   import { WIDTH_MM } from "../../settings/defaults";
   import type { ToolItem, ToolSettings } from "../../settings/types";
-  import { activeItem, isPen, itemById, itemLabel, itemWidth } from "../../tools/slots";
+  import { activeItem, hasInk, isPen, itemById, itemLabel, itemWidth } from "../../tools/slots";
   import Icon from "../kit/Icon.svelte";
   import ToolGlyph from "../kit/ToolGlyph.svelte";
 
@@ -45,13 +45,13 @@
   const row = $derived(Math.max(0, tools.items.findIndex((t) => t.id === shown.id)));
   const width = $derived(itemWidth(shown));
   const range = $derived(shown.kind === "lasso" ? null : WIDTH_MM[shown.kind]);
-  const ink = $derived(isPen(shown) ? shown.ink : null);
+  const ink = $derived(hasInk(shown) ? shown.ink : null);
   const palette: InkRef[] = $derived(caseInks(shown.kind === "highlighter"));
   const custom = $derived(ink !== null && !palette.includes(ink));
   const fmt = (mm: number) => (mm >= 10 || Number.isInteger(mm) ? String(mm) : mm.toFixed(1));
   const label = (t: ToolItem, i: number) => {
     const base = `${itemLabel(tools, t)}${i < 9 ? `, key ${i + 1}` : ""}`;
-    return isPen(t) ? `${base} · ${fmt(t.mm)} mm · ${inkLabel(t.ink)}` : base;
+    return hasInk(t) ? `${base} · ${fmt(t.mm)} mm · ${inkLabel(t.ink)}` : base;
   };
   function press(t: ToolItem, el: HTMLElement) {
     if (t.id !== shown.id) onpick(t.id);

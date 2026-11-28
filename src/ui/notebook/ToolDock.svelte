@@ -5,7 +5,7 @@
   import { caseInks, inkCss, inkLabel, type InkRef } from "../../ink/inks";
   import { WIDTH_MM } from "../../settings/defaults";
   import type { ToolItem, ToolSettings } from "../../settings/types";
-  import { activeItem, isPen, itemById, itemLabel, itemWidth } from "../../tools/slots";
+  import { activeItem, hasInk, isPen, itemById, itemLabel, itemWidth } from "../../tools/slots";
   import CustomSwatch from "../kit/CustomSwatch.svelte";
   import Icon from "../kit/Icon.svelte";
   import InkSwatch from "../kit/InkSwatch.svelte";
@@ -35,7 +35,7 @@
   const target = $derived(shown.kind === "lasso" ? null : shown.kind);
   const range = $derived(target ? WIDTH_MM[target] : null);
   const width = $derived(itemWidth(shown) ?? 0);
-  const ink: InkRef | null = $derived(isPen(shown) ? shown.ink : null);
+  const ink: InkRef | null = $derived(hasInk(shown) ? shown.ink : null);
   const palette: InkRef[] = $derived(caseInks(shown.kind === "highlighter"));
   const fmt = (mm: number) => (mm >= 10 || Number.isInteger(mm) ? String(mm) : mm.toFixed(1));
   let inks: Anchor | null = $state(null);

@@ -1,3 +1,4 @@
+import type { ShapeFill, ShapeKind } from "../doc/shapes";
 import type { PaperSize } from "../doc/sheets";
 import type { InkRef } from "../ink/inks";
 import type { KeyBindings } from "../keys/binding";
@@ -30,7 +31,9 @@ export interface WritingSettings {
 
 /** The five tools that write; eraser and lasso are the sixth and seventh slots. */
 export type WritingKind = "fountain" | "fineliner" | "brush" | "pencil" | "highlighter";
-export type ToolKind = WritingKind | "eraser" | "lasso";
+export type ToolKind = WritingKind | "shape" | "eraser" | "lasso";
+/** Tools that have a width. */
+export type WidthKind = WritingKind | "shape" | "eraser";
 
 export type EraserMode = "pixel" | "stroke";
 export type LassoMode = "free" | "rect";
@@ -44,6 +47,20 @@ export interface PenItem {
   ink: InkRef;
   /** Stroke width in millimetres. */
   mm: number;
+}
+
+/** The shape tool: lines, arrows, rectangles and ellipses in its own ink and width. */
+export interface ShapeItem {
+  id: string;
+  kind: "shape";
+  shape: ShapeKind;
+  ink: InkRef;
+  mm: number;
+  fill: ShapeFill;
+  /** Angles lock every 15° when close; ends snap to nearby ink. */
+  snap: boolean;
+  /** Back to the last pen after one shape. */
+  backAfter: boolean;
 }
 
 export interface EraserItem {
@@ -66,7 +83,7 @@ export interface LassoItem {
 }
 
 /** One tool in the case. A kind can appear any number of times (two fountains in two inks...). */
-export type ToolItem = PenItem | EraserItem | LassoItem;
+export type ToolItem = PenItem | ShapeItem | EraserItem | LassoItem;
 
 export interface ToolSettings {
   /** The case, top to bottom (keys 1–9 pick the first nine). Never empty. */
@@ -74,7 +91,7 @@ export interface ToolSettings {
   /** The id of the tool in hand. */
   active: string;
   /** Five widths per kind of tool (mm), picked with Alt+1…5. */
-  sizes: Record<WritingKind | "eraser", number[]>;
+  sizes: Record<WidthKind, number[]>;
   /** Custom inks added from the picker, newest first. */
   customInks: string[];
 }
