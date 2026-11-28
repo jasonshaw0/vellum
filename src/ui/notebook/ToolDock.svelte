@@ -32,6 +32,8 @@
     editing: boolean;
     onedit(on: boolean): void;
     onremove(id: string): void;
+    /** The ⋯ button: more things to do (space, pictures, export). */
+    onmore(el: HTMLElement): void;
   }
   let p: Props = $props();
 
@@ -129,6 +131,9 @@
       onclick={() => p.onedit(!p.editing)}
     >
       <Icon name={p.editing ? "check" : "trash"} size={13} />
+    </button>
+    <button type="button" class="fold" aria-label="More" title="More" aria-haspopup="menu" disabled={p.editing} onclick={(e) => p.onmore(e.currentTarget)}>
+      <Icon name="more" size={14} />
     </button>
     <span class="sep" aria-hidden="true"></span>
     <div class="width" role="group" aria-label="Stroke width" class:off={!target}>

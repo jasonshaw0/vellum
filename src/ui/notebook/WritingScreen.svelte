@@ -223,6 +223,30 @@
     ctl.router.abort();
     editTools((x) => removeItem(x, id));
   }
+  /** The ⋯ menu in the case: things to do that aren't tools. Features add their entries here. */
+  function moreItems(): MenuItem[] {
+    return [{ label: "Insert image…", icon: "page-plus", disabled: ctl.readonly, onselect: insertImage }];
+  }
+  function openMore(el: HTMLElement) {
+    toolMenu = { anchor: anchorOf(el), label: "More", items: moreItems() };
+  }
+  /** Picks picture files and places them in the middle of the view. */
+  function insertImage() {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.multiple = true;
+    input.onchange = async () => {
+      for (const [i, f] of [...(input.files ?? [])].entries()) {
+        const pic = await readPicture(f);
+        if (!pic) continue;
+        const a = ctl.layout.pageArea;
+        const at = screenToPage(ctl.pageT, { x: a.x + a.w / 2 + i * 24, y: a.y + a.h / 2 + i * 24 });
+        await ctl.pasteImage(pic.data, pic.mime, pic.w, pic.h, at);
+      }
+    };
+    input.click();
+  }
   function openAdd(el: HTMLElement) {
     toolMenu = { anchor: anchorOf(el), label: "Add a tool", items: addItems() };
   }
@@ -600,6 +624,7 @@
             editing={editingCase}
             onedit={(on) => (editingCase = on)}
             onremove={removeTool}
+            onmore={openMore}
           />
         </div>
       </div>
@@ -649,6 +674,7 @@
           editing={editingCase}
           onedit={(on) => (editingCase = on)}
           onremove={removeTool}
+          onmore={openMore}
           onfold={(f) => {
             ctl.dockOpen = !f;
             saveDock();

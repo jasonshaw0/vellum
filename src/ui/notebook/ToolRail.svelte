@@ -1,7 +1,7 @@
 <script lang="ts" module>
   const ROW = 46;
-  /** The pocket's height for `n` tools (plus the add and remove buttons under them). */
-  const pocketHeight = (n: number) => n * ROW + 12 + 64;
+  /** The pocket's height for `n` tools (plus the add, remove and more buttons under them). */
+  const pocketHeight = (n: number) => n * ROW + 12 + 95;
   /** The case's height at 1× for `n` tools (the screen shrinks it to fit a short window). */
   export function railHeight(n: number): number {
     return 8 + pocketHeight(n) + 20 + 86 + 22 + 180 + 14;
@@ -41,8 +41,10 @@
     editing: boolean;
     onedit(on: boolean): void;
     onremove(id: string): void;
+    /** The ⋯ button: more things to do (space, pictures, export). */
+    onmore(el: HTMLElement): void;
   }
-  let { tools, applyId, onpick, onink, onwidth, oncustomink, onlab, onoptions, onmenu, onadd, editing, onedit, onremove }: Props = $props();
+  let { tools, applyId, onpick, onink, onwidth, oncustomink, onlab, onoptions, onmenu, onadd, editing, onedit, onremove, onmore }: Props = $props();
 
   const shown: ToolItem = $derived((applyId ? itemById(tools, applyId) : undefined) ?? activeItem(tools));
   const n = $derived(tools.items.length);
@@ -125,6 +127,9 @@
     onclick={() => onedit(!editing)}
   >
     <Icon name={editing ? "check" : "trash"} size={13} />
+  </button>
+  <button type="button" class="add more" style:top="{12 + ROW * n + 62}px" aria-label="More" title="More" aria-haspopup="menu" disabled={editing} onclick={(e) => onmore(e.currentTarget)}>
+    <Icon name="more" size={14} />
   </button>
 
   <hr style:top="{stepTop - 10}px" />
