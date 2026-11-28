@@ -3,7 +3,7 @@ import { buildStroke, steadied } from "./pipeline";
 import { HAND_REF } from "./constants";
 import { LINEAR } from "./pressure";
 import { RESAMPLE_SPACING } from "./constants";
-import { distanceToPolyline, hasNaN, line, wave } from "./testing/synth";
+import { distanceToPolyline, hasNaN, hooked, line, wave } from "./testing/synth";
 import type { RawSample } from "./types";
 import type { PenPreset } from "../pens/types";
 
@@ -118,5 +118,22 @@ describe("steadied", () => {
   });
   it("engine 2 without a hand scale is the reference zoom", () => {
     expect(steadied(raw, { ...string, engine: 2 }, { final: false })).toEqual(steadied(raw, string, { final: false }));
+  });
+});
+
+describe("steadied on lift (engine 2)", () => {
+  const body = hooked(line([0, 0], [100, 0], 100), 5, 80, "end");
+  const len = (s: RawSample[]) => s.slice(1).reduce((a, q, i) => a + Math.hypot(q.x - s[i]!.x, q.y - s[i]!.y), 0);
+  it("uses the new tidy: hooks trimmed", () => {
+    const pen = rawPen({ engine: 2, cleanup: { strength: 0.3, hooks: true } });
+    expect(len(steadied(body, pen, { final: true }))).toBeLessThan(len(body) - 3);
+  });
+  it("trims hooks even with the tidy at 0", () => {
+    const pen = rawPen({ engine: 2, cleanup: { strength: 0, hooks: true } });
+    expect(len(steadied(body, pen, { final: true }))).toBeLessThan(len(body) - 3);
+  });
+  it("not while writing, and not for older pens", () => {
+    expect(len(steadied(body, rawPen({ engine: 2, cleanup: { strength: 0.3, hooks: true } }), { final: false }))).toBeCloseTo(len(body), 6);
+    expect(len(steadied(body, rawPen({ cleanup: { strength: 0, hooks: true } }), { final: true }))).toBeCloseTo(len(body), 6);
   });
 });

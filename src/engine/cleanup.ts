@@ -76,37 +76,57 @@ export function fitCurves(input: Vec[], maxError: number): Bezier[] {
   return out;
 }
 
+/**
+ * Fits `pts` (no repeated points) with the end tangents given, and `centre(i)` for the
+ * tangent where a fit splits at point i (pointing back along the path). For noisy input,
+ * whose neighbouring points say little about direction.
+ */
+export function fitWithTangents(pts: Vec[], maxError: number, tHat1: Vec, tHat2: Vec, centre: (i: number) => Vec): Bezier[] {
+  if (pts.length < 2) return [];
+  const out: Bezier[] = [];
+  fitCubic(pts, 0, pts.length - 1, tHat1, tHat2, maxError * maxError, out, centre);
+  return out;
+}
+
 const MAX_REPARAM = 4;
 
-function fitCubic(d: Vec[], first: number, last: number, tHat1: Vec, tHat2: Vec, errSq: number, out: Bezier[]): void {
+function fitCubic(d: Vec[], first: number, last: number, tHat1: Vec, tHat2: Vec, errSq: number, out: Bezier[], centre?: (i: number) => Vec): void {
   if (last - first === 1) {
+    // Given directions (noisy input) say nothing about one short chord: keep it straight.
+    if (centre) {
+      out.push(straight(d[first]!, d[last]!));
+      return;
+    }
     const third = dist(d[first]!, d[last]!) / 3;
     const bez = { p0: d[first]!, p1: add(d[first]!, scale(tHat1, third)), p2: add(d[last]!, scale(tHat2, third)), p3: d[last]! };
     out.push(handlesCross(bez) ? straight(d[first]!, d[last]!) : bez);
     return;
   }
+  // With given directions (noisy input) a least-squares fit can grow handles longer than the
+  // curve and loop out between the samples, where the error isn't measured: split instead.
+  const ok = (b: Bezier) => !handlesCross(b) && !(centre && longHandles(b));
   let u = chordLengthParameterize(d, first, last);
   let bez = generateBezier(d, first, last, u, tHat1, tHat2);
   let { maxErr, split } = computeMaxError(d, first, last, bez, u);
-  if (maxErr < errSq && !handlesCross(bez)) {
+  if (maxErr < errSq && ok(bez)) {
     out.push(bez);
     return;
   }
-  if (maxErr < errSq * 4 && !handlesCross(bez)) {
+  if (maxErr < errSq * 4 && ok(bez)) {
     for (let i = 0; i < MAX_REPARAM; i++) {
       u = reparameterize(d, first, u, bez);
       bez = generateBezier(d, first, last, u, tHat1, tHat2);
       ({ maxErr, split } = computeMaxError(d, first, last, bez, u));
-      if (maxErr < errSq && !handlesCross(bez)) {
+      if (maxErr < errSq && ok(bez)) {
         out.push(bez);
         return;
       }
     }
   }
-  let center = normalize(sub(d[split - 1]!, d[split + 1]!));
+  let center = centre ? normalize(centre(split)) : normalize(sub(d[split - 1]!, d[split + 1]!));
   if (center.x === 0 && center.y === 0) center = normalize(sub(d[split - 1]!, d[split]!));
-  fitCubic(d, first, split, tHat1, center, errSq, out);
-  fitCubic(d, split, last, scale(center, -1), tHat2, errSq, out);
+  fitCubic(d, first, split, tHat1, center, errSq, out, centre);
+  fitCubic(d, split, last, scale(center, -1), tHat2, errSq, out, centre);
 }
 
 /** Handles that pass each other along the chord make the curve loop back on itself. */
@@ -115,6 +135,11 @@ function handlesCross(b: Bezier): boolean {
   const len2 = dot(chord, chord);
   if (len2 < 1e-12) return false;
   return dot(sub(b.p1, b.p0), chord) / len2 > dot(sub(b.p2, b.p0), chord) / len2 + 1e-9;
+}
+
+function longHandles(b: Bezier): boolean {
+  const chord = dist(b.p0, b.p3);
+  return dist(b.p0, b.p1) > chord || dist(b.p3, b.p2) > chord;
 }
 
 function straight(a: Vec, b: Vec): Bezier {
@@ -195,13 +220,21 @@ export function cleanup(pts: RawSample[], strength: number, size: number): RawSa
   if (curves.length === 0) return pts.map((s) => ({ ...s }));
 
   const xy: Vec[] = [curves[0]!.p0];
+  sampleCurves(curves, xy);
+  return carry(q, xy);
+}
+
+/** Appends points along each curve (not its start), about RESAMPLE_SPACING apart. */
+export function sampleCurves(curves: Bezier[], xy: Vec[]): void {
   for (const c of curves) {
     const approx = (dist(c.p0, c.p1) + dist(c.p1, c.p2) + dist(c.p2, c.p3) + dist(c.p0, c.p3)) / 2;
     const n = Math.max(1, Math.ceil(approx / RESAMPLE_SPACING));
     for (let k = 1; k <= n; k++) xy.push(bezierAt(c, k / n));
   }
+}
 
-  // Carry pressure and time over by normalised arc length.
+/** New positions `xy` along the path `q`, with pressure and time carried over by normalised arc length. */
+export function carry(q: RawSample[], xy: Vec[]): RawSample[] {
   const srcCum = cumulativeLengths(q);
   const srcTotal = srcCum[srcCum.length - 1]!;
   const dstCum = cumulativeLengths(xy);

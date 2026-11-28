@@ -6,6 +6,7 @@ import { HAND_REF, RESAMPLE_SPACING } from "./constants";
 import { catmullRom, resample, taper } from "./geometry";
 import { computeWidths, smoothPressure } from "./pressure";
 import { stabilise } from "./stabilise";
+import { tidy } from "./tidy";
 import type { BBox, RawSample, StrokeGeometry, StrokePoint } from "./types";
 import { cumulativeLengths } from "./vec";
 
@@ -17,8 +18,14 @@ export interface BuildOpts {
 
 /** The pen's path once steadied: the stabiliser, then (when final) the tidy-up on lift. */
 export function steadied(raw: RawSample[], pen: PenPreset, opts: BuildOpts): RawSample[] {
-  const s = stabilise(raw, pen.stabiliser, pen.engine === 2 ? (opts.hand ?? HAND_REF) / HAND_REF : 1);
-  return opts.final && pen.cleanup.strength > 0 ? cleanup(s, pen.cleanup.strength, pen.size) : s;
+  const hand = opts.hand ?? HAND_REF;
+  if (pen.engine !== 2) {
+    const s = stabilise(raw, pen.stabiliser);
+    return opts.final && pen.cleanup.strength > 0 ? cleanup(s, pen.cleanup.strength, pen.size) : s;
+  }
+  const s = stabilise(raw, pen.stabiliser, hand / HAND_REF);
+  const { strength, hooks = false, loops = false } = pen.cleanup;
+  return opts.final && (strength > 0 || hooks) ? tidy(s, { strength, hooks, loops, size: pen.size, hand }) : s;
 }
 
 export function buildStroke(raw: RawSample[], pen: PenPreset, opts: BuildOpts): StrokeGeometry {
