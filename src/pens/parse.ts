@@ -85,6 +85,9 @@ function parseOne(v: unknown): PenPreset | null {
   const pr = obj(v.pressure);
   const tp = obj(v.taper);
   const cl = obj(v.cleanup);
+  // A stroke written on engine 2 saved its switches; one that is missing was off. Presets
+  // (pens.json) take a missing switch from their built-in.
+  const off = v.engine === 2 ? false : undefined;
   const nib = obj(v.nib);
   const st = obj(v.stamp);
   return {
@@ -108,8 +111,8 @@ function parseOne(v: unknown): PenPreset | null {
     taper: { start: num(tp.start, t.taper.start, 0, 200), end: num(tp.end, t.taper.end, 0, 200) },
     cleanup: {
       strength: num(cl.strength, t.cleanup.strength, 0, 1),
-      ...flag("hooks", cl.hooks, t.cleanup.hooks),
-      ...flag("loops", cl.loops, t.cleanup.loops),
+      ...flag("hooks", cl.hooks, off ?? t.cleanup.hooks),
+      ...flag("loops", cl.loops, off ?? t.cleanup.loops),
     },
     nib: { angle: num(nib.angle, t.nib.angle, -180, 180), ratio: num(nib.ratio, t.nib.ratio, 0.05, 1) },
     stamp: {

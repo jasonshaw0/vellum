@@ -3,6 +3,7 @@ import { line } from "../engine/testing/synth";
 import { BUILTINS } from "../pens/builtins";
 import { eraseStroke, settle } from "./erase";
 import { PageDoc } from "./pageDoc";
+import { readPage, serializePage } from "./serialize";
 import type { Stroke } from "./types";
 
 function stroke(id: string, y = 100): Stroke {
@@ -98,5 +99,22 @@ describe("restyle keeps the hand scale", () => {
     d.restyle(["a", "b"], structuredClone(BUILTINS[0]!));
     expect(d.strokes[0]!.hand).toBe(2);
     expect(d.strokes[1]!.hand).toBeUndefined();
+  });
+});
+
+describe("erased pieces after a reload", () => {
+  it("draw exactly as before saving, and erase again without changing", () => {
+    const pen = { ...structuredClone(BUILTINS[1]!), engine: 2 as const, cleanup: { strength: 0.35, hooks: true, loops: false } };
+    // An L: down, then a short tail to the right that the eraser leaves on its own.
+    const down = line([0, 0], [0, 60], 60, { p: 0.5 });
+    const across = line([0, 60], [40, 60], 40, { p: 0.5 }).slice(1).map((q) => ({ ...q, t: q.t + 300 }));
+    const s: Stroke = { id: "L", raw: [...down, ...across], pen, seed: 1, hand: 1.04 };
+    const pieces = eraseStroke(s, [{ x: 10, y: 50 }, { x: 10, y: 70 }], 3, newId)!;
+    const page = { id: "p", size: "a4" as const, sheets: 1, strokes: pieces };
+    const r = readPage(serializePage(page), "p");
+    expect(r.kind).toBe("ok");
+    const back = r.kind === "ok" ? r.page.strokes : [];
+    back.forEach((b, i) => expect(settle(b).raw.length).toBe(settle(pieces[i]!).raw.length));
+    back.forEach((b) => expect(settle(b).raw).toEqual(b.raw.map((q) => ({ ...q }))));
   });
 });

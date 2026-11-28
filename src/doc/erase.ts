@@ -39,7 +39,7 @@ const isSettled = (pen: PenPreset) => pen.stabiliser.method.kind === "none" && !
 export function settle(s: Stroke): { raw: RawSample[]; pen: PenPreset } {
   if (isSettled(s.pen)) return { raw: s.raw, pen: s.pen };
   const raw = steadied(s.raw, s.pen, { final: true, hand: s.hand });
-  return { raw, pen: { ...s.pen, stabiliser: { method: { kind: "none" }, catchUp: false }, cleanup: { strength: 0 } } };
+  return { raw, pen: { ...s.pen, stabiliser: { method: { kind: "none" }, catchUp: false }, cleanup: { strength: 0, hooks: false, loops: false } } };
 }
 
 /**

@@ -122,3 +122,11 @@ describe("engine-2 fields", () => {
     expect(q!.cleanup.loops).toBe(base.cleanup.loops);
   });
 });
+
+describe("an engine-2 snapshot's missing tidy switches", () => {
+  it("were off (not the built-in's)", () => {
+    const base = BUILTINS.find((b) => b.id === "builtin:fineliner")!;
+    const [p] = parsePresets([{ ...base, engine: 2, cleanup: { strength: 0 } }]);
+    expect(p!.cleanup).toEqual({ strength: 0, hooks: false, loops: false });
+  });
+});
