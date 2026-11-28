@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "predev": "node scripts/pyodide.mjs",
+    "predev": "node scripts/pyodide.mjs && node scripts/pdfjs.mjs",
     "dev": "vite",
-    "prebuild": "node scripts/pyodide.mjs",
+    "prebuild": "node scripts/pyodide.mjs && node scripts/pdfjs.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",

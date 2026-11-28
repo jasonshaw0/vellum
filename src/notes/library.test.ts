@@ -190,6 +190,17 @@ describe("a note's files (images, PDFs)", () => {
     await lib.movePageTo(p2.id, lin.id);
     await lib.deletePage(p2.id);
   });
+
+  it("imports a note with its files: the files first, then the note, then the list", async () => {
+    const { s, lib, calc } = await sample();
+    const entry = await lib.importPage(calc.id, "Lecture 1", (id) => ({ id, size: "a4", sheets: 2, strokes: [], sheetSpecs: [{ h: 900 }, { h: 900 }] }), [{ name: "abc.pdf", data: bytes(9) }]);
+    expect(entry.title).toBe("Lecture 1");
+    expect(await s.readBytes(assetPath(calc.id, entry.id, "abc.pdf"))).toEqual(bytes(9));
+    const again = await load(s);
+    expect(titles(again)[0]).toBe("Calculus II: 3.1 Integration by parts, 3.2 Trig substitution, Lecture 1");
+    const text = await s.read(pageFile(calc.id, entry.id));
+    expect(JSON.parse(text!)).toMatchObject({ version: 4, id: entry.id, sheets: 2, sheetSpecs: [{ h: 900 }, { h: 900 }] });
+  });
 });
 
 describe("a note's files left behind", () => {

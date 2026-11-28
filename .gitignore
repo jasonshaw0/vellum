@@ -1,6 +1,8 @@
 node_modules/
 # Calculator engine, copied/fetched by scripts/pyodide.mjs
 public/pyodide/
+# pdf.js fonts, character maps and decoders, copied by scripts/pdfjs.mjs
+public/pdfjs/
 dist/
 src-tauri/target/
 src-tauri/gen/

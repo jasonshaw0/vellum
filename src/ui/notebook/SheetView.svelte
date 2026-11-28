@@ -18,6 +18,7 @@
   // for the writing strip (a magnified view of the zoom box).
   import { paintSheet } from "../../paper/sheetPaint";
   import { assets } from "../../render/assets";
+  import { pdfPages } from "../../render/pdf";
   import { paintPrepared, paintStrokes } from "../../render/prepared";
   import { COLORS } from "../../styles/tokens";
 
@@ -70,6 +71,8 @@
     const ctx = fit(below);
     const v = visible();
     paintSheet(ctx, sheet, v, { ...paint, scale: view.scale });
+    // A PDF sheet: the page over the paper (the margin beside it keeps the paper's pattern).
+    pdfPages.paint(ctx, sheet, v, view.scale * (window.devicePixelRatio || 1), viewer, COLORS[paint.theme]["paper-shade"]);
     // Ink stays on its sheet: clip to it, so a stroke that runs off the bottom is cut at the edge.
     ctx.save();
     ctx.beginPath();
@@ -107,6 +110,9 @@
   // Pictures arrive after their file is read: paint again when one does.
   let pictures = $state(0);
   $effect(() => assets.subscribe(() => pictures++));
+  // So do renders of this sheet's PDF page.
+  const viewer = `view-${Math.random().toString(36).slice(2)}`;
+  $effect(() => pdfPages.subscribe((asset, page) => sheet.pdf?.asset === asset && sheet.pdf.page === page && pictures++));
 
   $effect(() => {
     void [version, prepared, fade, view, sheet, paint, fontsVersion, pictures];

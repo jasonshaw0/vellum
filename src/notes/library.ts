@@ -8,7 +8,7 @@
 import { localDateKey } from "../doc/date";
 import { serializePage } from "../doc/serialize";
 import type { PaperSize } from "../doc/sheets";
-import { emptyPage } from "../doc/types";
+import { emptyPage, type Page } from "../doc/types";
 import { COURSES, LEGACY_ROOT, ROOT, assetDir, courseDir, courseFile, newId, pageFile, pagesDir, trashName } from "./paths";
 import { toStoreError, type NotesStore } from "./store";
 
@@ -185,6 +185,24 @@ export class Library {
 
   createPage(courseId: string, title: string): Promise<PageEntry> {
     return this.#op(() => this.#createPage(courseId, title));
+  }
+
+  /**
+   * A note made from files (an imported PDF): the files first, then the note's file, then the
+   * course list. A crash part way leaves either stray files in an unlisted folder or a page
+   * file that is adopted as a recovered page.
+   */
+  importPage(courseId: string, title: string, make: (id: string) => Page, files: readonly { name: string; data: Uint8Array }[]): Promise<PageEntry> {
+    return this.#op(async () => {
+      const c = this.#writable(courseId);
+      const now = this.now();
+      const p: PageEntry = { id: newId(), title, created: now.toISOString(), edited: now.getTime() };
+      for (const f of files) await this.store.writeBytes(`${assetDir(c.id, p.id)}/${f.name}`, f.data);
+      await this.store.write(pageFile(c.id, p.id), serializePage({ ...make(p.id), id: p.id }));
+      c.pages.push(p);
+      await this.#writeCourse(c);
+      return { ...p };
+    });
   }
 
   renamePage(pageId: string, title: string): Promise<void> {

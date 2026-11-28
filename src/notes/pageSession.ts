@@ -2,6 +2,7 @@
 // Saves run inside the library's lock and look the path up at write time, so a page
 // that was moved is saved where it now is, and a deleted page is not written back.
 import { assets } from "../render/assets";
+import { pdfPages } from "../render/pdf";
 import { PageDoc } from "../doc/pageDoc";
 import { readPage, serializePage, type PageRead } from "../doc/serialize";
 import { emptyPage } from "../doc/types";
@@ -58,6 +59,7 @@ export class PageSession {
     const session = new PageSession(library, store, pageId, read, onStatus);
     // Pictures in this note are read from its folder.
     assets.setLoader((name) => session.readAsset(name).catch(() => null));
+    pdfPages.setLoader((name) => session.readAsset(name).catch(() => null));
     return session;
   }
 
