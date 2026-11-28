@@ -7,6 +7,8 @@ import type { Page, Stroke } from "./types";
 
 type Command =
   | { kind: "add"; stroke: Stroke }
+  /** Several strokes added together (a paste, a duplicate). */
+  | { kind: "insert"; strokes: Stroke[] }
   | { kind: "remove"; items: { stroke: Stroke; index: number }[] }
   | { kind: "move"; ids: string[]; dx: number; dy: number }
   | { kind: "restyle"; items: { before: Stroke; after: Stroke }[] }
@@ -58,6 +60,11 @@ export class PageDoc {
 
   add(s: Stroke): void {
     this.#do({ kind: "add", stroke: s });
+  }
+
+  /** Adds strokes on top, as one undo step. */
+  insert(strokes: Stroke[]): void {
+    if (strokes.length) this.#do({ kind: "insert", strokes: [...strokes] });
   }
 
   remove(ids: string[]): void {
@@ -155,6 +162,9 @@ export class PageDoc {
       case "add":
         this.#strokes = [...this.#strokes, c.stroke];
         break;
+      case "insert":
+        this.#strokes = [...this.#strokes, ...c.strokes];
+        break;
       case "remove": {
         const gone = new Set(c.items.map((i) => i.stroke.id));
         this.#strokes = this.#strokes.filter((s) => !gone.has(s.id));
@@ -179,6 +189,11 @@ export class PageDoc {
       case "add":
         this.#strokes = this.#strokes.filter((s) => s.id !== c.stroke.id);
         break;
+      case "insert": {
+        const gone = new Set(c.strokes.map((s) => s.id));
+        this.#strokes = this.#strokes.filter((s) => !gone.has(s.id));
+        break;
+      }
       case "remove": {
         const next = [...this.#strokes];
         for (const { stroke, index } of [...c.items].sort((a, b) => a.index - b.index)) next.splice(index, 0, stroke);
@@ -218,7 +233,12 @@ export class PageDoc {
     const set = new Set(ids);
     this.#strokes = this.#strokes.map((s) =>
       set.has(s.id)
-        ? { ...s, raw: s.raw.map((q) => ({ ...q, x: q.x + dx, y: q.y + dy })), ...(s.shape ? { shape: translateShape(s.shape, dx, dy) } : {}) }
+        ? {
+            ...s,
+            raw: s.raw.map((q) => ({ ...q, x: q.x + dx, y: q.y + dy })),
+            ...(s.shape ? { shape: translateShape(s.shape, dx, dy) } : {}),
+            ...(s.image ? { image: { ...s.image, a: { x: s.image.a.x + dx, y: s.image.a.y + dy }, b: { x: s.image.b.x + dx, y: s.image.b.y + dy } } } : {}),
+          }
         : s,
     );
   }

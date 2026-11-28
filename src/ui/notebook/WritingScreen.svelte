@@ -13,8 +13,8 @@
   import type { PresetStore } from "../../pens/store";
   import { LIMITS } from "../../settings/defaults";
   import { MAX_TOOLS } from "../../settings/defaults";
-  import type { EraserItem, LassoItem, ShapeItem, ToolItem } from "../../settings/types";
-  import { pageToScreen } from "../../view/mapper";
+  import type { EraserItem, LassoItem, ShapeItem } from "../../settings/types";
+  import { pageToScreen, screenToPage } from "../../view/mapper";
   import ShapeOptions from "./ShapeOptions.svelte";
   import { COLORS, FONTS } from "../../styles/tokens";
   import {
@@ -90,6 +90,8 @@
     changed: () => p.page.changed(),
     open: (w) => p.onopen(w),
     viewport: { w: window.innerWidth, h: window.innerHeight },
+    loadAsset: (name) => untrack(() => p.page).readAsset(name),
+    saveAsset: (name, data) => untrack(() => p.page).saveAsset(name, data),
   });
 
   const s = $derived(p.settings.current);
@@ -431,6 +433,7 @@
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("paste", onPaste);
     window.addEventListener("blur", onBlur);
     void document.fonts.ready.then(() => fontsVersion++);
     return () => {
@@ -438,6 +441,7 @@
       window.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("paste", onPaste);
       window.removeEventListener("blur", onBlur);
     };
   });
@@ -445,13 +449,67 @@
   const sheetRect = $derived(ctl.sheetRect);
   const below = $derived(Math.min(2, ctl.sheets - ctl.sheet - 1));
   const advanceKey = $derived(keys.advance[0]?.key === " " ? "Space" : (keys.advance[0]?.key ?? "Space"));
-  const applyLabel = $derived.by(() => {
-    const t: ToolItem | undefined = ctl.applyItem ?? itemById(s.tools, ctl.lastPen);
-    return t ? itemLabel(s.tools, t) : "pen";
-  });
+  /** The selection's menu (a tap on the selection opens it). */
+  function selectionItems(): MenuItem[] {
+    const pens = s.tools.items.filter(isPen);
+    const ro = ctl.readonly;
+    return [
+      { label: "Copy", icon: "copy", hint: "Ctrl C", onselect: () => void ctl.copy() },
+      { label: "Cut", icon: "trash", hint: "Ctrl X", disabled: ro, onselect: () => void ctl.cut() },
+      { label: "Duplicate", icon: "copy", hint: "Ctrl D", disabled: ro, onselect: () => ctl.duplicate() },
+      {
+        label: "Restyle",
+        icon: "pen",
+        disabled: ro || !pens.length,
+        submenu: pens.map((t) => ({ label: itemLabel(s.tools, t), onselect: () => ctl.restyleWith(t.id) })),
+      },
+      { label: "Flip horizontal", icon: "move", disabled: ro, divider: true, onselect: () => ctl.flipSelection("x") },
+      { label: "Flip vertical", icon: "move", disabled: ro, onselect: () => ctl.flipSelection("y") },
+      { label: "Delete", icon: "trash", danger: true, divider: true, disabled: ro, onselect: () => ctl.run("deleteSelection") },
+    ];
+  }
+
+  // ---------- pasting and dropping pictures ----------
+  /** A picture file's bytes and size in pixels. */
+  async function readPicture(file: Blob): Promise<{ data: Uint8Array; w: number; h: number; mime: string } | null> {
+    try {
+      const data = new Uint8Array(await file.arrayBuffer());
+      const bmp = await createImageBitmap(file);
+      const out = { data, w: bmp.width, h: bmp.height, mime: file.type || "image/png" };
+      bmp.close();
+      return out;
+    } catch {
+      return null;
+    }
+  }
+  /** Ctrl+V lands here: a picture on the system clipboard wins (it is newer than a copy made in Vellum). */
+  async function onPaste(e: ClipboardEvent) {
+    if (covered || typing(e.target)) return;
+    const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith("image/"));
+    e.preventDefault();
+    if (file) {
+      const pic = await readPicture(file);
+      if (pic) await ctl.pasteImage(pic.data, pic.mime, pic.w, pic.h);
+    } else await ctl.paste();
+  }
+  function onDragOver(e: DragEvent) {
+    if ([...(e.dataTransfer?.items ?? [])].some((i) => i.kind === "file")) e.preventDefault();
+  }
+  /** Pictures dropped on the page land where they were dropped. */
+  async function onDrop(e: DragEvent) {
+    const files = [...(e.dataTransfer?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+    if (!files.length) return;
+    e.preventDefault();
+    const at = screenToPage(ctl.pageT, { x: e.clientX, y: e.clientY });
+    for (const [i, f] of files.entries()) {
+      const pic = await readPicture(f);
+      if (pic) await ctl.pasteImage(pic.data, pic.mime, pic.w, pic.h, { x: at.x + i * 24, y: at.y + i * 24 });
+    }
+  }
+  const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA");
 </script>
 
-<div class="desk" class:focus={ctl.focus}>
+<div class="desk" class:focus={ctl.focus} role="presentation" ondragover={onDragOver} ondrop={onDrop}>
   <!-- The sheet lying on the desk, with the next ones peeking out beneath it. -->
   {#each { length: below } as _, i (i)}
     <div class="sheet-below" style:left="{sheetRect.x + 4 * (below - i)}px" style:top="{sheetRect.y + 5 * (below - i)}px" style:width="{sheetRect.w - 4 * (below - i)}px" style:height="{sheetRect.h}px"></div>
@@ -605,20 +663,17 @@
     </div>
   {/if}
 
-  {#if ctl.applyAt}
-    <button
-      type="button"
-      class="apply chrome"
-      style:left="{ctl.applyAt.x}px"
-      style:top="{ctl.applyAt.y}px"
-      title="Redraw the selected strokes with this pen"
-      onpointerdown={(e) => e.preventDefault()}
-      onclick={() => ctl.applyPen()}
-    >
-      Apply {applyLabel}
-    </button>
-  {/if}
 </div>
+
+{#if ctl.selectionMenuAt}
+  <Menu
+    items={selectionItems()}
+    anchor={{ x: ctl.selectionMenuAt.x - 80, y: ctl.selectionMenuAt.y - 8, w: 160, h: 8 }}
+    label="Selection"
+    align="start"
+    onclose={() => (ctl.selectionMenuAt = null)}
+  />
+{/if}
 
 {#if ctl.shapeHint && hintAt}
   <div class="shape-hint" style:left="{hintAt.x + 14}px" style:top="{hintAt.y - 34}px" aria-live="polite">
@@ -770,22 +825,5 @@
     display: flex;
     align-items: center;
     gap: 4px;
-  }
-  .apply {
-    transform: translate(-100%, -100%);
-    display: inline-flex;
-    align-items: center;
-    height: 32px;
-    padding: 0 var(--space-4);
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--line);
-    background: var(--paper);
-    color: var(--ui-ink);
-    font: 500 13px/18px var(--font-ui);
-    box-shadow: var(--shadow-pop);
-    white-space: nowrap;
-  }
-  .apply:hover {
-    background: var(--paper-shade);
   }
 </style>

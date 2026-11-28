@@ -1,6 +1,10 @@
 // Everything the writing screen does, without the DOM: the strip and Focus, the zoom box and sheets,
 // tools, pen gestures, keys and the wheel. The screen component wires pointer events and
 // canvases to it; tests drive it directly.
+import { clipboard, clipBox, pasteStrokes } from "../../doc/clipboard";
+import { imageAt, imageStroke } from "../../doc/image";
+import { assetName } from "../../notes/paths";
+import { assets } from "../../render/assets";
 import { eraseStroke } from "../../doc/erase";
 import {
   constrain,
@@ -91,6 +95,9 @@ export interface ControllerDeps {
    * `frame` (set by the panel, in window coordinates) instead of the desk layout.
    */
   embedded?: boolean;
+  /** The note's files (images): read one, save one. Without them pictures can't be pasted. */
+  loadAsset?: (name: string) => Promise<Uint8Array | null>;
+  saveAsset?: (name: string, data: Uint8Array) => Promise<void>;
 }
 
 /** The selection's frame: corners TL, TR, BR, BL (page units), the turn handle on its stem, the centre. */
@@ -101,6 +108,10 @@ export interface SelectionFrame {
 }
 /** Screen pixels: the turn handle's stem; how near a handle the pen must land; what counts as a tap. */
 const STEM_PX = 28;
+/** A paste or duplicate in the same note lands this far (page units) down and right. */
+const PASTE_OFFSET = 24;
+/** A pasted picture is at most this share of the page's width. */
+const IMAGE_MAX_SHARE = 0.6;
 const HANDLE_PX = 12;
 const TAP_PX = 3;
 const ROTATE_SNAP_DEG = 15;
@@ -385,15 +396,6 @@ export class NotebookController {
     const t = itemById(this.settings.tools, id);
     const pen = t && isPen(t) ? t : this.settings.tools.items.find(isPen);
     return effectivePen(pen ?? { id: "", kind: "fountain", preset: "builtin:fountain", ink: "carbon", mm: 0.6 }, this.#d.pens);
-  }
-  /** Where "Apply" sits: above the selection's top-right corner, on screen; null when hidden. */
-  get applyAt(): Vec | null {
-    const b = this.selectionRest;
-    if (this.tool !== "lasso" || !b || this.drag || this.readonly) return null;
-    const v = this.strip ? this.stripT : this.pageT;
-    const area = this.strip ? this.stripRect : this.layout.pageArea;
-    const p = pageToScreen(v, { x: b.maxX, y: b.minY });
-    return { x: Math.min(Math.max(p.x, area.x + 160), area.x + area.w - 8), y: Math.min(Math.max(p.y - 8, area.y + 44), area.y + area.h - 8) };
   }
   get canUndo(): boolean {
     void this.docVersion;
@@ -770,6 +772,12 @@ export class NotebookController {
     return true;
   }
 
+  /** Redraws the selected strokes with a pen of the case (by id). */
+  restyleWith(id: string): boolean {
+    this.applyId = id;
+    return this.applyPen();
+  }
+
   /** Redraws the selected strokes with a pen (undoable). */
   applyPen(): boolean {
     if (this.readonly || !this.liveSelection.length) return false;
@@ -832,11 +840,11 @@ export class NotebookController {
     this.#selOp = null;
     this.drag = null;
     if (op.travel < TAP_PX) {
-      // A tap: on the selection it opens the menu (above its top edge), and nothing moves.
+      // A tap: on the selection it opens the menu (below it), and nothing moves.
       if (op.kind === "move") {
-        const top = op.frame.corners.reduce((a, b) => (b.y < a.y ? b : a));
-        const s = pageToScreen(this.inputView, { x: op.frame.centre.x, y: top.y });
-        this.selectionMenuAt = { x: s.x, y: s.y - 8 };
+        const bottom = op.frame.corners.reduce((a, b) => (b.y > a.y ? b : a));
+        const s = pageToScreen(this.inputView, { x: op.frame.centre.x, y: bottom.y });
+        this.selectionMenuAt = { x: s.x, y: s.y + 8 };
       }
       return;
     }
@@ -852,6 +860,91 @@ export class NotebookController {
     this.doc.edit(transformStrokes(sel, t));
     this.#changed();
     this.#lassoDone();
+    return true;
+  }
+
+  // ---------- clipboard ----------
+  get #selected(): Stroke[] {
+    const ids = new Set(this.liveSelection);
+    return this.doc.strokes.filter((s) => ids.has(s.id));
+  }
+
+  /** The middle of the page in view, in page units. */
+  get #viewCentre(): Vec {
+    const a = this.layout.pageArea;
+    return screenToPage(this.pageT, { x: a.x + a.w / 2, y: a.y + a.h / 2 });
+  }
+
+  /** New strokes on top, selected, with the lasso in hand (when the case has one). */
+  #placeSelected(strokes: Stroke[]): void {
+    this.doc.insert(strokes);
+    this.#changed();
+    const lasso = firstOfKind(this.settings.tools, "lasso");
+    if (lasso && this.tool !== "lasso") this.setTool(lasso.id);
+    this.selection = strokes.map((s) => s.id);
+    this.applyId = null;
+  }
+
+  /** Copies the selection (and the files of its pictures) to Vellum's clipboard. */
+  async copy(): Promise<boolean> {
+    const sel = this.#selected;
+    if (!sel.length) return false;
+    const files = new Map<string, Uint8Array>();
+    for (const s of sel) {
+      if (!s.image || files.has(s.image.asset)) continue;
+      const data = await this.#d.loadAsset?.(s.image.asset).catch(() => null);
+      if (data) files.set(s.image.asset, data);
+    }
+    const id = crypto.randomUUID();
+    clipboard.set({ id, strokes: sel, assets: files, box: clipBox(sel), fromNote: this.doc.id });
+    // A marker on the system clipboard: a picture copied elsewhere after this replaces it, and wins a paste.
+    try {
+      void globalThis.navigator?.clipboard?.writeText(`vellum-clip:${id}`).catch(() => undefined);
+    } catch {
+      // No system clipboard: Vellum's own still works.
+    }
+    return true;
+  }
+
+  async cut(): Promise<boolean> {
+    if (this.readonly || !(await this.copy())) return false;
+    this.doc.remove(this.liveSelection);
+    this.selection = [];
+    this.#changed();
+    return true;
+  }
+
+  /** Pastes Vellum's clipboard: nudged in the note it came from, centred in view in another. */
+  async paste(): Promise<boolean> {
+    const c = clipboard.current;
+    if (!c || this.readonly) return false;
+    const here = c.fromNote === this.doc.id;
+    if (!here) {
+      for (const [name, data] of c.assets) {
+        await this.#d.saveAsset?.(name, data);
+        assets.put(name, data, c.strokes.find((s) => s.image?.asset === name)?.image?.mime ?? "image/png");
+      }
+    }
+    this.#placeSelected(pasteStrokes(c, here ? null : this.#viewCentre, PASTE_OFFSET));
+    return true;
+  }
+
+  /** Copies of the selection, nudged, selected. */
+  duplicate(): boolean {
+    const sel = this.#selected;
+    if (!sel.length || this.readonly) return false;
+    this.#placeSelected(pasteStrokes({ id: "", strokes: sel, assets: new Map(), box: clipBox(sel), fromNote: this.doc.id }, null, PASTE_OFFSET));
+    return true;
+  }
+
+  /** A picture (w×h pixels) placed at `at` (or the middle of the view): its file is saved first. */
+  async pasteImage(data: Uint8Array, mime: string, w: number, h: number, at?: Vec): Promise<boolean> {
+    if (this.readonly || !this.#d.saveAsset) return false;
+    const name = await assetName(data, mime.split("/")[1] ?? "png");
+    await this.#d.saveAsset(name, data);
+    assets.put(name, data, mime);
+    const g = imageAt(name, mime, w, h, at ?? this.#viewCentre, PAGE_WIDTH * IMAGE_MAX_SHARE);
+    this.#placeSelected([imageStroke(crypto.randomUUID(), g, this.doc.strokes.length + 1)]);
     return true;
   }
 
@@ -1115,6 +1208,19 @@ export class NotebookController {
       case "size4":
       case "size5":
         return this.sizePreset(Number(a.slice(4)));
+      case "copy":
+        if (!this.liveSelection.length) return false;
+        void this.copy();
+        return true;
+      case "cut":
+        if (!this.liveSelection.length || this.readonly) return false;
+        void this.cut();
+        return true;
+      case "paste":
+        // The browser's paste event does the pasting (it can see pictures on the system clipboard).
+        return false;
+      case "duplicate":
+        return this.duplicate();
       case "deleteSelection":
         if (!this.readonly && this.tool === "shape" && this.editShape) {
           this.doc.remove([this.editShape.id]);

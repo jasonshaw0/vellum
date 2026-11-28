@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { HAND_REF } from "../../engine/constants";
+import { HAND_REF, PAGE_WIDTH } from "../../engine/constants";
 import { PageDoc } from "../../doc/pageDoc";
 import { lastLine } from "../../doc/sheets";
 import type { Stroke } from "../../doc/types";
@@ -22,7 +22,9 @@ const prepare = (s: { raw: RawSample[]; pen: PenPreset; seed: number; id?: strin
   seed: s.seed,
 });
 
-function setup(opts: { readonly?: boolean; strokes?: Stroke[]; size?: "a4" | "infinite"; strip?: boolean } = {}) {
+function setup(opts: { readonly?: boolean; strokes?: Stroke[]; size?: "a4" | "infinite"; strip?: boolean; id?: string } = {}) {
+  /** The note's files (images), in memory. */
+  const files = new Map<string, Uint8Array>();
   const store = new Map<string, string>();
   // Most tests write in the strip; it is off by default in the app.
   store.set(STORAGE.strip, opts.strip === false ? "0" : "1");
@@ -37,7 +39,7 @@ function setup(opts: { readonly?: boolean; strokes?: Stroke[]; size?: "a4" | "in
       current = next;
     },
   };
-  const doc = new PageDoc({ id: "n1", size: opts.size ?? "a4", sheets: 1, strokes: opts.strokes ?? [] });
+  const doc = new PageDoc({ id: opts.id ?? "n1", size: opts.size ?? "a4", sheets: 1, strokes: opts.strokes ?? [] });
   let saves = 0;
   const opened: string[] = [];
   const c = new NotebookController({
@@ -50,8 +52,10 @@ function setup(opts: { readonly?: boolean; strokes?: Stroke[]; size?: "a4" | "in
     open: (w) => opened.push(w),
     prepare,
     viewport: { w: 1440, h: 900 },
+    loadAsset: async (name) => files.get(name) ?? null,
+    saveAsset: async (name, data) => void files.set(name, data),
   });
-  return { c, doc, settings, store, opened, saves: () => saves };
+  return { c, doc, settings, store, opened, files, saves: () => saves };
 }
 
 /** A pen stroke through the strip, in screen pixels. */
@@ -531,5 +535,77 @@ describe("selection: scale, turn, tap", () => {
     expect(t.c.liveSelection).toHaveLength(1);
     expect(t.c.selectionFrame).not.toBeNull();
     expect(t.c.handles).toEqual([]);
+  });
+});
+
+describe("copy, cut, paste, duplicate", () => {
+  const S = (c: NotebookController, p: { x: number; y: number }): [number, number] => {
+    const s = pageToScreen(c.pageT, p);
+    return [s.x, s.y];
+  };
+  function withInk(id = "n1") {
+    const t = setup({ strip: false, id });
+    t.c.run("slot2");
+    penStroke(t.c, [S(t.c, { x: 300, y: 400 }), S(t.c, { x: 400, y: 400 })]);
+    penStroke(t.c, [S(t.c, { x: 300, y: 450 }), S(t.c, { x: 400, y: 460 })]);
+    t.c.run("lasso");
+    penStroke(t.c, [S(t.c, { x: 250, y: 350 }), S(t.c, { x: 450, y: 350 }), S(t.c, { x: 450, y: 520 }), S(t.c, { x: 250, y: 520 }), S(t.c, { x: 250, y: 350 })]);
+    return t;
+  }
+  const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
+
+  it("copies into another note, centred in its view, selected, lasso in hand", async () => {
+    const a = withInk("n1");
+    expect(await a.c.copy()).toBe(true);
+    const b = setup({ strip: false, id: "n2" });
+    expect(await b.c.paste()).toBe(true);
+    expect(b.doc.strokes).toHaveLength(2);
+    expect(b.c.liveSelection).toHaveLength(2);
+    expect(b.c.tool).toBe("lasso");
+    expect(b.doc.strokes.map((s) => s.id)).not.toContain(a.doc.strokes[0]!.id);
+  });
+
+  it("pasting in the same note nudges the copies", async () => {
+    const a = withInk();
+    await a.c.copy();
+    await a.c.paste();
+    expect(a.doc.strokes).toHaveLength(4);
+    expect(a.doc.strokes[2]!.raw[0]!.x).toBeCloseTo(a.doc.strokes[0]!.raw[0]!.x + 24, 6);
+  });
+
+  it("cut takes the selection away in one step", async () => {
+    const a = withInk();
+    expect(await a.c.cut()).toBe(true);
+    expect(a.doc.strokes).toHaveLength(0);
+    a.c.run("undo");
+    expect(a.doc.strokes).toHaveLength(2);
+  });
+
+  it("duplicate adds nudged copies and selects them", () => {
+    const a = withInk();
+    const ids = a.doc.strokes.map((s) => s.id);
+    expect(a.c.duplicate()).toBe(true);
+    expect(a.doc.strokes).toHaveLength(4);
+    expect(a.c.liveSelection.some((id) => ids.includes(id))).toBe(false);
+  });
+
+  it("pastes a picture: its file is saved before it appears, and it is selected", async () => {
+    const a = setup({ strip: false });
+    await a.c.pasteImage(png, "image/png", 800, 400);
+    expect(a.doc.strokes).toHaveLength(1);
+    const g = a.doc.strokes[0]!.image!;
+    expect(a.files.get(g.asset)).toEqual(png);
+    expect(g.b.x - g.a.x).toBeLessThanOrEqual(PAGE_WIDTH * 0.6 + 1e-9);
+    expect(a.c.liveSelection).toEqual([a.doc.strokes[0]!.id]);
+  });
+
+  it("a picture copied into another note brings its file along", async () => {
+    const a = setup({ strip: false, id: "n1" });
+    await a.c.pasteImage(png, "image/png", 100, 50);
+    await a.c.copy();
+    const b = setup({ strip: false, id: "n2" });
+    await b.c.paste();
+    const g = b.doc.strokes[0]!.image!;
+    expect(b.files.get(g.asset)).toEqual(png);
   });
 });

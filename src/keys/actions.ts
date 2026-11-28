@@ -31,6 +31,10 @@ export type ActionId =
   | "moveDown"
   | "deleteSelection"
   | "applyPen"
+  | "copy"
+  | "cut"
+  | "paste"
+  | "duplicate"
   | "sizeUp"
   | "sizeDown"
   | "size1"
@@ -76,6 +80,10 @@ export const ACTIONS: ActionInfo[] = [
   { id: "size4", label: "Width preset 4", group: "Tools" },
   { id: "size5", label: "Width preset 5", group: "Tools" },
   { id: "applyPen", label: "Apply pen to selection", group: "Tools" },
+  { id: "copy", label: "Copy selection", group: "Tools" },
+  { id: "cut", label: "Cut selection", group: "Tools" },
+  { id: "paste", label: "Paste", group: "Tools" },
+  { id: "duplicate", label: "Duplicate selection", group: "Tools" },
   { id: "deleteSelection", label: "Delete selection", group: "Tools" },
   { id: "showTools", label: "Fold or unfold the toolbar (Focus)", group: "Tools" },
   { id: "zoomIn", label: "Zoom in", group: "Box" },
