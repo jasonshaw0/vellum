@@ -1,3 +1,4 @@
+import { AXES_STYLE } from "../doc/axes";
 import { LINE_SPACING } from "../engine/constants";
 import { DEFAULT_BINDINGS } from "../keys/binding";
 import type { EraserItem, LassoItem, PenItem, Settings, ShapeItem, ToolItem, WidthKind, WritingKind } from "./types";
@@ -44,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keys: DEFAULT_BINDINGS,
   tools: { items: DEFAULT_ITEMS, active: "fountain", sizes: DEFAULT_SIZES, customInks: [] },
   appearance: { theme: "light", cursor: "dot", uiScale: "auto" },
+  axes: { ...AXES_STYLE },
 };
 
 export const LIMITS = {

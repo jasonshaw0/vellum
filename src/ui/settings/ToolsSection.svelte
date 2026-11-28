@@ -4,7 +4,9 @@
   // move, duplicate and remove it, and to add tools. Then the five width presets per kind
   // (Alt+1…5).
   import { FEEL_ORDER, FEELS, isFeel } from "../../pens/feel";
-  import { SHAPE_KINDS, SHAPE_LABELS } from "../../doc/shapes";
+  import { AXES_STYLE, type AxesStyle } from "../../doc/axes";
+  import { SHAPE_KINDS, SHAPE_LABELS, type ShapeKind } from "../../doc/shapes";
+  import AxesStyleFields from "../notebook/AxesStyleFields.svelte";
   import { inkCss, inkLabel } from "../../ink/inks";
   import type { PresetStore } from "../../pens/store";
   import { MAX_TOOLS, SIZE_PRESETS, WIDTH_MM, WRITING_KINDS } from "../../settings/defaults";
@@ -53,6 +55,15 @@
     });
   }
   const change = (it: ToolItem) => edit((t) => updateItem(t, it.id, () => it));
+
+  const hasShapeTool = $derived(tools.items.some((t) => t.kind === "shape"));
+  function setAxes(style: AxesStyle) {
+    settings.update((s) => {
+      s.axes = { ...style, tick: style.tick === "auto" ? "auto" : { ...style.tick } };
+    });
+  }
+  /** "Fixed" for new axes starts from one unit (their range starts at −5 to 5). */
+  const UNIT = { x: 1, y: 1 };
 
   const sizeKinds = [...WRITING_KINDS, "shape", "eraser"] as const;
   function setPreset(k: (typeof sizeKinds)[number], i: number, raw: string) {
@@ -121,13 +132,12 @@
         <label class="back"><span>Back to pen after moving, deleting or redrawing</span><Toggle checked={l.backAfter} label="Back to the pen after moving, deleting or redrawing" onchange={(backAfter) => change({ ...l, backAfter })} /></label>
       {:else if it.kind === "shape"}
         {@const sh = it}
-        <SegmentedControl
-          size="sm"
-          label="Shape"
-          value={sh.shape}
-          options={SHAPE_KINDS.map((k) => ({ value: k, label: SHAPE_LABELS[k] }))}
-          onchange={(shape) => change({ ...sh, shape })}
-        />
+        <label class="kind">
+          <span class="sr-only">Shape for {itemLabel(tools, sh)}</span>
+          <select value={sh.shape} onchange={(ev) => change({ ...sh, shape: ev.currentTarget.value as ShapeKind })}>
+            {#each SHAPE_KINDS as k (k)}<option value={k}>{SHAPE_LABELS[k]}</option>{/each}
+          </select>
+        </label>
         <StrokeControl
           orientation="horizontal"
           value={sh.mm}
@@ -185,6 +195,18 @@
     </div>
   </div>
 {/each}
+
+<div class="head">
+  <h3 class="section-label">New axes</h3>
+  <Button size="sm" icon="undo" onclick={() => setAxes(AXES_STYLE)}>Reset</Button>
+</div>
+<p class="lead">
+  How axes drawn with the shape tool start out{hasShapeTool ? "" : " (add a shape tool to the case to draw them)"}. These apply to new axes only: axes already on a page keep their own,
+  changed in the panel beside them.
+</p>
+<div class="axes">
+  <AxesStyleFields style={settings.current.axes} steps={UNIT} onchange={setAxes} />
+</div>
 
 <h3 class="section-label">Width presets</h3>
 <p class="lead">Alt+1 to Alt+5 give the tool in hand one of its five widths (in mm). [ and ] step thinner and thicker. Both can be rebound in Keys.</p>
@@ -284,8 +306,13 @@
     flex: 1 1 140px;
     max-width: 180px;
   }
-  .feel {
+  .feel,
+  .kind {
     flex: 0 1 140px;
+  }
+  .axes {
+    max-width: 400px;
+    padding: 0 var(--space-3) var(--space-5);
   }
   .back {
     display: flex;

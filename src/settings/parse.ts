@@ -8,6 +8,7 @@ import { clamp } from "../engine/vec";
 import { parseInk } from "../ink/inks";
 import { ACTION_IDS, MAX_BINDINGS } from "../keys/actions";
 import { parseBinding, sameBinding, type Binding, type KeyBindings } from "../keys/binding";
+import { parseAxesStyle } from "../doc/axes";
 import { SHAPE_KINDS, type ShapeKind } from "../doc/shapes";
 import { DEFAULT_ITEMS, DEFAULT_SETTINGS, ERASER_DEFAULTS, LASSO_DEFAULTS, LIMITS, MAX_CUSTOM_INKS, MAX_TOOLS, PEN_DEFAULTS, SHAPE_DEFAULTS, SIZE_PRESETS, WIDTH_MM, WRITING_KINDS } from "./defaults";
 import type { PaperPattern, Settings, ToolItem, ToolKind, ToolSettings, WidthKind } from "./types";
@@ -170,5 +171,6 @@ export function parseSettings(json: unknown): Settings {
       cursor: a.cursor === "ring" || a.cursor === "crosshair" || a.cursor === "none" ? a.cursor : "dot",
       uiScale: a.uiScale === "auto" || a.uiScale === undefined ? "auto" : num(a.uiScale, 1, LIMITS.uiScale),
     },
+    axes: parseAxesStyle(root.axes),
   };
 }

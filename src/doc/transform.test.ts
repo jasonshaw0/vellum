@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseAxes } from "./axes";
 import { line } from "../engine/testing/synth";
 import { BUILTINS } from "../pens/builtins";
 import { imageStroke } from "./image";
@@ -66,12 +67,12 @@ describe("transforms", () => {
   });
 
   it("axes stay upright and never flip; they move and grow", () => {
-    const ax = shapeStroke("a", { kind: "axes", a: { x: 0, y: 0 }, b: { x: 100, y: 60 }, fill: "none", axes: { x: [-5, 5] } }, shapePen("carbon", 2));
+    const ax = shapeStroke("a", { kind: "axes", a: { x: 0, y: 0 }, b: { x: 100, y: 60 }, fill: "none", axes: parseAxes({ x: [-3, 7] }) }, shapePen("carbon", 2));
     const [a] = transformStrokes([ax], t({ pivot: { x: 0, y: 0 }, rot: Math.PI, scale: 2, flipX: true, dx: 5 }));
     expect(a!.shape!.rot).toBeUndefined();
     expect(a!.shape!.b.x - a!.shape!.a.x).toBeCloseTo(200, 9);
     expect(a!.shape!.b.y - a!.shape!.a.y).toBeCloseTo(120, 9);
-    expect(a!.shape!.axes).toEqual({ x: [-5, 5] });
+    expect(a!.shape!.axes).toEqual(parseAxes({ x: [-3, 7] }));
   });
 
   it("translation moves everything", () => {

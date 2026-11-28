@@ -1,8 +1,9 @@
 // Strokes ready to paint: geometry plus a Path2D (or pencil stamps) built once,
 // so committed strokes are not rebuilt on every redraw. DOM-dependent.
+import { axesBounds, axesGeometry, type AxesText } from "../doc/axes";
 import { imageCorners, type ImageGeom } from "../doc/image";
 import { shapeLines, TINT_ALPHA, type Shape } from "../doc/shapes";
-import { COLORS } from "../styles/tokens";
+import { COLORS, FONTS } from "../styles/tokens";
 import { assets } from "./assets";
 import { bboxOf, buildStroke } from "../engine/pipeline";
 import { mulberry32 } from "../engine/random";
@@ -21,12 +22,22 @@ export interface PreparedStroke {
   path?: Path2D;
   stamps?: Stamp[];
   /** A shape: an even line along `line`, and a light wash inside `fill` when it is tinted. */
-  shape?: { line: Path2D; fill?: Path2D };
+  shape?: { line: Path2D; fill?: Path2D; axes?: PreparedAxes };
   /** An image: drawn from its file at its box. */
   image?: { geom: ImageGeom };
   /** An image's outline: the stroke eraser takes it only from inside (doc/hit.ts). */
   poly?: { x: number; y: number }[];
 }
+
+/** Axes: their lines in the ink, the grid lighter, and the labels. */
+export interface PreparedAxes {
+  grid?: Path2D;
+  minor?: Path2D;
+  texts: AxesText[];
+}
+/** How strong the grid is against the axes' own lines. */
+const GRID_ALPHA = 0.32;
+const MINOR_ALPHA = 0.16;
 
 export function prepareGeometry(geom: StrokeGeometry, pen: PenPreset, seed: number, id = ""): PreparedStroke {
   const out: PreparedStroke = { id, geom, pen, seed };
@@ -60,6 +71,7 @@ export function prepareStroke(s: { raw: RawSample[]; pen: PenPreset; seed: numbe
 /** A shape, drawn from its geometry (crisp at any zoom); its outline samples serve hit tests. */
 function prepareShape(shape: Shape, raw: RawSample[], pen: PenPreset, seed: number, id: string): PreparedStroke {
   const points = raw.map((q) => ({ ...q, w: pen.size }));
+  if (shape.kind === "axes") return prepareAxes(shape, points, pen, seed, id);
   const line = new Path2D();
   for (const part of shapeLines(shape, pen.size)) {
     line.moveTo(part[0]!.x, part[0]!.y);
@@ -74,6 +86,50 @@ function prepareShape(shape: Shape, raw: RawSample[], pen: PenPreset, seed: numb
     fill.closePath();
   }
   return { id, geom: { points, bbox: bboxOf(points) }, pen, seed, shape: { line, fill } };
+}
+
+/** Axes, drawn from their geometry: the lines and labels at their place on the page. Hit tests use the box outline. */
+function prepareAxes(shape: Shape, points: PreparedStroke["geom"]["points"], pen: PenPreset, seed: number, id: string): PreparedStroke {
+  const g = axesGeometry(shape, pen.size);
+  const line = new Path2D(), grid = new Path2D(), minor = new Path2D();
+  let hasGrid = false, hasMinor = false;
+  for (const l of g.lines) {
+    const path = l.kind === "grid" ? grid : l.kind === "minor" ? minor : line;
+    if (l.kind === "grid") hasGrid = true;
+    if (l.kind === "minor") hasMinor = true;
+    path.moveTo(l.pts[0]!.x, l.pts[0]!.y);
+    for (const q of l.pts.slice(1)) path.lineTo(q.x, q.y);
+  }
+  const axes: PreparedAxes = { texts: g.texts, ...(hasGrid ? { grid } : {}), ...(hasMinor ? { minor } : {}) };
+  return { id, geom: { points, bbox: axesBounds(shape, pen.size, g) }, pen, seed, shape: { line, axes } };
+}
+
+function paintAxes(ctx: CanvasRenderingContext2D, a: PreparedAxes, size: number, alpha: number): void {
+  ctx.lineWidth = Math.max(0.75, size * 0.5);
+  if (a.minor) {
+    ctx.globalAlpha = MINOR_ALPHA * alpha;
+    ctx.stroke(a.minor);
+  }
+  if (a.grid) {
+    ctx.globalAlpha = GRID_ALPHA * alpha;
+    ctx.stroke(a.grid);
+  }
+}
+
+/** Labels in the ink; over a grid, each sits on a little paper so the lines don't cross it. */
+function paintAxesText(ctx: CanvasRenderingContext2D, a: PreparedAxes, color: string, paper: string, alpha: number): void {
+  ctx.fillStyle = color;
+  ctx.strokeStyle = paper;
+  ctx.lineWidth = 4;
+  ctx.globalAlpha = alpha;
+  const halo = !!(a.grid || a.minor);
+  for (const t of a.texts) {
+    ctx.font = `400 ${t.size}px ${FONTS.ui}`;
+    ctx.textAlign = t.align;
+    ctx.textBaseline = t.baseline;
+    if (halo) ctx.strokeText(t.text, t.at.x, t.at.y);
+    ctx.fillText(t.text, t.at.x, t.at.y);
+  }
 }
 
 /**
@@ -92,11 +148,13 @@ export function paintPrepared(ctx: CanvasRenderingContext2D, p: PreparedStroke, 
       ctx.fill(p.shape.fill);
     }
     ctx.strokeStyle = color;
-    ctx.globalAlpha = p.pen.opacity * alpha;
-    ctx.lineWidth = p.pen.size;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
+    if (p.shape.axes) paintAxes(ctx, p.shape.axes, p.pen.size, p.pen.opacity * alpha);
+    ctx.globalAlpha = p.pen.opacity * alpha;
+    ctx.lineWidth = p.pen.size;
     ctx.stroke(p.shape.line);
+    if (p.shape.axes) paintAxesText(ctx, p.shape.axes, color, COLORS[theme].paper, p.pen.opacity * alpha);
   } else if (p.path) {
     ctx.fillStyle = color;
     ctx.globalAlpha = p.pen.opacity * alpha;

@@ -1,4 +1,5 @@
 import type { Feel } from "../pens/feel";
+import type { AxesStyle } from "../doc/axes";
 import type { ShapeFill, ShapeKind } from "../doc/shapes";
 import type { PaperSize } from "../doc/sheets";
 import type { InkRef } from "../ink/inks";
@@ -114,4 +115,6 @@ export interface Settings {
   keys: KeyBindings;
   tools: ToolSettings;
   appearance: AppearanceSettings;
+  /** How new axes (the shape tool) look: tick interval, grid, marks, numbers, arrowheads. Axes already drawn keep their own. */
+  axes: AxesStyle;
 }

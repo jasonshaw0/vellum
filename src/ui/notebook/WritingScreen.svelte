@@ -16,6 +16,8 @@
   import type { EraserItem, LassoItem, ShapeItem } from "../../settings/types";
   import { pageToScreen, screenToPage } from "../../view/mapper";
   import ShapeOptions from "./ShapeOptions.svelte";
+  import AxesOptions from "./AxesOptions.svelte";
+  import { axesSteps } from "../../doc/axes";
   import { COLORS, FONTS } from "../../styles/tokens";
   import {
     addItem,
@@ -312,6 +314,16 @@
   /** Space mode armed: what a drag will do, beside the pen. */
   const spaceTipAt = $derived(ctl.spaceArmed && !ctl.space && ctl.penWriting ? ctl.hoverScreen : null);
 
+  // ---------- the axes panel: beside the picked axes (shape tool), or opened from the selection's menu ----------
+  const axesPanel = $derived(ctl.axesPanel);
+  const axesAnchor = $derived.by((): Anchor | null => {
+    const s = axesPanel?.shape;
+    if (!s) return null;
+    const a = pageToScreen(ctl.pageT, { x: Math.min(s.a.x, s.b.x), y: Math.min(s.a.y, s.b.y) });
+    const b = pageToScreen(ctl.pageT, { x: Math.max(s.a.x, s.b.x), y: Math.max(s.a.y, s.b.y) });
+    return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
+  });
+
   // ---------- the Focus toolbar: where it floats, and whether it is folded ----------
   const DOCK_KEY = "vellum.focus.dock";
   /** Its top-left as a share of the window, so it stays put when the window changes; null = home. */
@@ -503,6 +515,7 @@
         disabled: ro || !pens.length,
         submenu: pens.map((t) => ({ label: itemLabel(s.tools, t), onselect: () => ctl.restyleWith(t.id) })),
       },
+      ...(ctl.selectionAxes ? [{ label: "Edit axes…", icon: "shape-axes" as const, onselect: () => void ctl.openAxesPanel() }] : []),
       { label: "Flip horizontal", icon: "move", disabled: ro, divider: true, onselect: () => ctl.flipSelection("x") },
       { label: "Flip vertical", icon: "move", disabled: ro, onselect: () => ctl.flipSelection("y") },
       { label: "Delete", icon: "trash", danger: true, divider: true, disabled: ro, onselect: () => ctl.run("deleteSelection") },
@@ -727,6 +740,19 @@
   <div class="shape-hint" style:left="{hintAt.x + 14}px" style:top="{hintAt.y - 34}px" aria-live="polite">
     <b>{ctl.shapeHint.text}</b>{#if ctl.shapeHint.snapped}<span>{ctl.shapeHint.snapped}</span>{/if}
   </div>
+{/if}
+
+{#if axesPanel?.shape.axes && axesAnchor}
+  {@const id = axesPanel.id}
+  <AxesOptions
+    axes={axesPanel.shape.axes}
+    steps={axesSteps(axesPanel.shape)}
+    anchor={axesAnchor}
+    readonly={ctl.readonly}
+    pinned={ctl.tool === "shape"}
+    onchange={(patch) => ctl.editAxes(id, patch)}
+    onclose={() => ctl.closeAxesPanel()}
+  />
 {/if}
 
 {#if toolOpts && shapeOpts}

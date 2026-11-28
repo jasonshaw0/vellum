@@ -26,6 +26,7 @@
     gap = 8,
     label,
     modal = true,
+    closeOutside = true,
     children,
   }: {
     anchor: Anchor;
@@ -35,6 +36,8 @@
     gap?: number;
     label: string;
     modal?: boolean;
+    /** False: a press outside leaves it open (a panel beside what the pen is working on). */
+    closeOutside?: boolean;
     children: Snippet;
   } = $props();
 
@@ -60,15 +63,17 @@
     pos = { left: Math.max(m, Math.min(vw - w - m, left)), top: Math.max(m, Math.min(vh - h - m, top)) };
   }
 
+  // Follows its anchor when that moves (and places it the first time).
+  $effect(() => place());
+
   onMount(() => {
-    place();
     const remove = overlays.push(() => onclose(), { modal });
     const outside = (e: PointerEvent) => {
       // A press in another floating panel (a submenu, a picker) is not "outside".
       if (!el.contains(e.target as Node) && !(e.target as Element).closest?.(".popover")) onclose();
     };
     // Registered after the click that opened us has finished.
-    const t = setTimeout(() => window.addEventListener("pointerdown", outside, true));
+    const t = setTimeout(() => closeOutside && window.addEventListener("pointerdown", outside, true));
     const ro = new ResizeObserver(place);
     ro.observe(el);
     window.addEventListener("resize", place);

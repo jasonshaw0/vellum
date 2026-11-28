@@ -10,12 +10,13 @@ import type { RawSample, Vec } from "../engine/types";
 import { distanceToSegment } from "../engine/vec";
 import type { InkRef } from "../ink/inks";
 import type { PenPreset } from "../pens/types";
+import { parseAxes, type Axes } from "./axes";
 import type { Stroke } from "./types";
 
-/** "axes" are drawn by the axes feature; until then they are kept and outlined like a box. */
+/** "axes": a box with Cartesian axes in it (doc/axes.ts); its outline is what hit tests and the lasso see. */
 export type ShapeKind = "line" | "arrow" | "rect" | "ellipse" | "axes";
 export type ShapeFill = "none" | "tint";
-export const SHAPE_KINDS: readonly ShapeKind[] = ["line", "arrow", "rect", "ellipse"];
+export const SHAPE_KINDS: readonly ShapeKind[] = ["line", "arrow", "rect", "ellipse", "axes"];
 export const SHAPE_LABELS: Record<ShapeKind, string> = { line: "Line", arrow: "Arrow", rect: "Rectangle", ellipse: "Ellipse", axes: "Axes" };
 
 export interface Shape {
@@ -27,8 +28,8 @@ export interface Shape {
   fill: ShapeFill;
   /** Rectangle and ellipse: turned this far (radians) about the box's centre. */
   rot?: number;
-  /** Axes: their ranges and marks (owned by the axes feature; kept as read). */
-  axes?: Record<string, unknown>;
+  /** Axes: their ranges and marks. */
+  axes?: Axes;
 }
 
 /** How strong the tint fill is. */
@@ -165,6 +166,11 @@ export function translateShape(s: Shape, dx: number, dy: number): Shape {
 /** Is `p` on the shape (within `tol` of its line), or inside a tinted box or ellipse? */
 export function hitShape(s: Shape, size: number, p: Vec, tol: number): boolean {
   const reach = tol + size / 2;
+  // Axes are picked anywhere in their box.
+  if (s.kind === "axes") {
+    const { x0, y0, x1, y1 } = box(s);
+    return p.x >= x0 - reach && p.x <= x1 + reach && p.y >= y0 - reach && p.y <= y1 + reach;
+  }
   for (const line of shapeLines(s, size)) {
     for (let i = 1; i < line.length; i++) if (distanceToSegment(p, line[i - 1]!, line[i]!) <= reach) return true;
   }
@@ -186,7 +192,7 @@ export function hitShape(s: Shape, size: number, p: Vec, tol: number): boolean {
  */
 export function constrain(kind: ShapeKind, a: Vec, b: Vec, opts: { square: boolean; snapAngle: boolean }): { b: Vec; snapped: number | null } {
   const dx = b.x - a.x, dy = b.y - a.y;
-  if (kind === "rect" || kind === "ellipse") {
+  if (kind === "rect" || kind === "ellipse" || kind === "axes") {
     if (!opts.square) return { b, snapped: null };
     const m = Math.max(Math.abs(dx), Math.abs(dy));
     return { b: { x: a.x + Math.sign(dx || 1) * m, y: a.y + Math.sign(dy || 1) * m }, snapped: null };
@@ -243,9 +249,9 @@ export function parseShape(v: unknown): Shape | null {
   const pt = (x: unknown): Vec | null =>
     Array.isArray(x) && x.length === 2 && x.every((n) => typeof n === "number" && Number.isFinite(n)) ? { x: x[0] as number, y: x[1] as number } : null;
   const a = pt(o.a), b = pt(o.b);
-  const kind = o.kind === "axes" ? "axes" : (o.kind as ShapeKind);
-  if ((!SHAPE_KINDS.includes(kind) && kind !== "axes") || !a || !b) return null;
+  const kind = o.kind as ShapeKind;
+  if (!SHAPE_KINDS.includes(kind) || !a || !b) return null;
   const rot = typeof o.rot === "number" && Number.isFinite(o.rot) && o.rot !== 0 && (kind === "rect" || kind === "ellipse") ? o.rot : undefined;
-  const axes = kind === "axes" && typeof o.axes === "object" && o.axes !== null && !Array.isArray(o.axes) ? (o.axes as Record<string, unknown>) : undefined;
+  const axes = kind === "axes" ? parseAxes(o.axes) : undefined;
   return { kind, a, b, fill: o.fill === "tint" ? "tint" : "none", ...(rot !== undefined ? { rot } : {}), ...(axes ? { axes } : {}) };
 }

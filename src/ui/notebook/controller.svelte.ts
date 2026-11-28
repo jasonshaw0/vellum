@@ -22,6 +22,7 @@ import {
   type ShapeFill,
   type ShapeKind,
 } from "../../doc/shapes";
+import { MIN_AXES, newAxes, onAxesLines, type Axes } from "../../doc/axes";
 import { eraserHits, lassoSelect, selectionBounds } from "../../doc/hit";
 import { applyPoint, IDENTITY, transformStrokes, type Transform } from "../../doc/transform";
 import type { PageDoc } from "../../doc/pageDoc";
@@ -210,6 +211,8 @@ export class NotebookController {
   /** The selection being moved, scaled or turned: shown through this until the pen lifts. */
   drag: Transform | null = $state.raw(null);
   #selOp: { kind: "move" | "scale" | "rotate"; start: Vec; frame: SelectionFrame; corner: number; travel: number; downScreen: Vec } | null = null;
+  /** Axes whose panel was opened from the selection's menu (the lasso); the shape tool's pick opens its own. */
+  axesMenuId: string | null = $state(null);
   /** A tap on the selection opened its menu here (screen pixels); null when closed. */
   selectionMenuAt: Vec | null = $state.raw(null);
   panHeld = $state(false);
@@ -616,6 +619,7 @@ export class NotebookController {
       this.applyId = null;
     }
     if (t.kind !== "shape") this.shapeSel = null;
+    this.axesMenuId = null;
     if (isPen(t)) this.lastPen = id;
     if (id !== this.activeId) this.#updateTools((x) => ({ ...x, active: id }));
   }
@@ -714,8 +718,10 @@ export class NotebookController {
     const r = this.#snapRadius * 1.4;
     const index = shapeHandles(sel.shape).findIndex((h) => Math.hypot(h.x - s.x, h.y - s.y) <= r);
     this.#snapPts = inkPoints(this.doc.strokes, sel.id);
+    // Axes move by their edge or their axes: inside them the shape tool still draws (a line on a graph).
+    const onIt = sel.shape.kind === "axes" ? onAxesLines(sel.shape, sel.pen.size, s, this.#snapRadius) : hitShape(sel.shape, sel.pen.size, s, this.#snapRadius);
     if (index >= 0) this.#shapeOp = { kind: "handle", before: sel, index };
-    else if (t === "shape" && hitShape(sel.shape, sel.pen.size, s, this.#snapRadius)) this.#shapeOp = { kind: "move", before: sel, start: { x: s.x, y: s.y } };
+    else if (t === "shape" && onIt) this.#shapeOp = { kind: "move", before: sel, start: { x: s.x, y: s.y } };
     else return false;
     return true;
   }
@@ -738,7 +744,7 @@ export class NotebookController {
     let stroke: Stroke;
     if (op.kind === "draw") {
       const t = this.#shapeTool!;
-      shape = { kind, a: op.a, b: c.b, fill: t.fill };
+      shape = { kind, a: op.a, b: c.b, fill: t.fill, ...(kind === "axes" ? { axes: newAxes(this.settings.axes, op.a, c.b) } : {}) };
       stroke = shapeStroke(op.draft?.id ?? crypto.randomUUID(), shape, shapePenMm(t.ink, t.mm), this.doc.strokes.length + 1);
       op.draft = stroke;
       op.last = last;
@@ -759,7 +765,9 @@ export class NotebookController {
     if (op.kind === "draw") {
       const d = op.draft;
       const len = d?.shape ? Math.hypot(d.shape.b.x - d.shape.a.x, d.shape.b.y - d.shape.a.y) : 0;
-      if (d && len >= MIN_SHAPE && !this.readonly) {
+      // Axes need a box with room in it both ways; a thinner drag is a tap.
+      const room = d?.shape?.kind !== "axes" || Math.min(Math.abs(d.shape.b.x - d.shape.a.x), Math.abs(d.shape.b.y - d.shape.a.y)) >= MIN_AXES;
+      if (d && len >= MIN_SHAPE && room && !this.readonly) {
         this.doc.add(d);
         this.#changed();
         this.shapeSel = d.id;
@@ -786,8 +794,53 @@ export class NotebookController {
     const s = this.editShape;
     if (!s || this.readonly) return false;
     const shape: Shape = { ...s.shape, ...(patch.kind ? { kind: patch.kind } : {}), ...(patch.fill ? { fill: patch.fill } : {}) };
+    if (shape.kind === "axes" && !shape.axes) shape.axes = newAxes(this.settings.axes, shape.a, shape.b);
     const pen = shapePenMm(patch.ink ?? s.pen.ink, patch.mm ?? unitsToMm(s.pen.size));
     this.doc.edit([shapeStroke(s.id, shape, pen, s.seed)]);
+    this.#changed();
+    return true;
+  }
+
+  // ---------- axes ----------
+  /** The one set of axes in the lasso's selection (for "Edit axes…" in its menu), if there is exactly one. */
+  get selectionAxes(): string | null {
+    const ids = new Set(this.liveSelection);
+    const axes = this.doc.strokes.filter((s) => ids.has(s.id) && s.shape?.kind === "axes");
+    return axes.length === 1 ? axes[0]!.id : null;
+  }
+  /** The axes whose panel shows: picked with the shape tool, or opened from the lasso's menu. */
+  get axesPanel(): (Stroke & { shape: Shape }) | null {
+    void this.docVersion;
+    if (this.tool === "shape") {
+      const s = this.editShape;
+      return s?.shape.kind === "axes" && !this.shapeDraft ? s : null;
+    }
+    const id = this.axesMenuId;
+    if (this.tool !== "lasso" || !id || this.drag || !this.liveSelection.includes(id)) return null;
+    const s = this.doc.strokes.find((x) => x.id === id);
+    return s?.shape?.kind === "axes" ? (s as Stroke & { shape: Shape }) : null;
+  }
+  /** "Edit axes…" in the selection's menu. */
+  openAxesPanel(): boolean {
+    const id = this.selectionAxes;
+    this.selectionMenuAt = null;
+    this.axesMenuId = id;
+    return id !== null;
+  }
+  /** Closing the panel: with the shape tool, that lets go of the axes too. */
+  closeAxesPanel(): void {
+    if (this.tool === "shape") this.shapeSel = null;
+    this.axesMenuId = null;
+  }
+  /** Changes axes (by id): their ranges, ticks, grid or marks (one undo step). A range must run upwards. */
+  editAxes(id: string, patch: Partial<Axes>): boolean {
+    if (this.readonly) return false;
+    const s = this.doc.strokes.find((x) => x.id === id);
+    if (!s?.shape?.axes || s.shape.kind !== "axes") return false;
+    const axes: Axes = { ...s.shape.axes, ...patch };
+    const ok = (r: [number, number]) => Number.isFinite(r[0]) && Number.isFinite(r[1]) && r[0] < r[1];
+    if (!ok(axes.x) || !ok(axes.y)) return false;
+    this.doc.edit([shapeStroke(s.id, { ...s.shape, axes }, s.pen, s.seed)]);
     this.#changed();
     return true;
   }

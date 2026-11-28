@@ -19,7 +19,7 @@
     onclose(): void;
   }
   let p: Props = $props();
-  const ICONS: Record<ShapeKind, IconName> = { line: "shape-line", arrow: "shape-arrow", rect: "shape-rect", ellipse: "shape-ellipse", axes: "grid" };
+  const ICONS: Record<ShapeKind, IconName> = { line: "shape-line", arrow: "shape-arrow", rect: "shape-rect", ellipse: "shape-ellipse", axes: "shape-axes" };
   const fmt = (mm: number) => (mm >= 10 || Number.isInteger(mm) ? String(mm) : mm.toFixed(1));
   const boxy = $derived(p.item.shape === "rect" || p.item.shape === "ellipse");
 </script>
@@ -38,7 +38,11 @@
         </button>
       {/each}
     </div>
-    <p class="hint">Drag from one end to the other. Hold Shift for a square or circle. Tap a shape to pick it; drag its handles to reshape it.</p>
+    {#if p.item.shape === "axes"}
+      <p class="hint">Drag a box for the axes, then set their ranges in the panel beside them. Corners resize the box; the ranges stay. Settings › Tools sets how new axes look.</p>
+    {:else}
+      <p class="hint">Drag from one end to the other. Hold Shift for a square or circle. Tap a shape to pick it; drag its handles to reshape it.</p>
+    {/if}
     <hr />
     <div class="row" class:dim={!boxy}>
       <span class="label">Fill</span>
@@ -68,7 +72,7 @@
   .opts {
     display: grid;
     gap: 14px;
-    width: 292px;
+    width: 312px;
     padding: 16px 18px;
   }
   header {
@@ -95,8 +99,8 @@
   }
   .kinds {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 8px;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
   }
   .kinds button {
     appearance: none;

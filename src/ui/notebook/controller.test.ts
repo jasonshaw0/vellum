@@ -252,6 +252,68 @@ describe("NotebookController", () => {
     expect(t.c.tool).toBe("fineliner");
   });
 
+  it("draws axes with the defaults from settings, opens their panel, and keeps their ranges when reshaped", () => {
+    t.c.setStrip(false);
+    t.settings.update((s) => void (s.axes = { ...s.axes, grid: "major" }));
+    t.c.editItem("shape", (x) => ({ ...x, shape: "axes" }) as typeof x);
+    t.c.run("slot6");
+    const r = t.c.sheetRect;
+    // Too thin for axes: nothing is drawn.
+    penStroke(t.c, [[r.x + 200, r.y + 200], [r.x + 400, r.y + 205]]);
+    expect(t.doc.strokes).toHaveLength(0);
+    penStroke(t.c, [[r.x + 200, r.y + 200], [r.x + 300, r.y + 260], [r.x + 400, r.y + 320]]);
+    expect(t.doc.strokes).toHaveLength(1);
+    const s = t.doc.strokes[0]!;
+    expect(s.shape?.kind).toBe("axes");
+    expect(s.shape!.axes).toMatchObject({ grid: "major", x: [-5, 5] });
+    // Picked once drawn: its panel shows beside it.
+    expect(t.c.axesPanel?.id).toBe(s.id);
+    expect(t.c.editAxes(s.id, { x: [0, 10] })).toBe(true);
+    expect(t.c.editAxes(s.id, { y: [3, 1] })).toBe(false);
+    expect(t.doc.strokes[0]!.shape!.axes!.x).toEqual([0, 10]);
+    // A corner drag reshapes the box, not the ranges.
+    const corner = pageToScreen(t.c.pageT, t.c.handles[2]!);
+    penStroke(t.c, [[corner.x, corner.y], [corner.x + 80, corner.y + 30]]);
+    const after = t.doc.strokes[0]!.shape!;
+    expect(after.axes!.x).toEqual([0, 10]);
+    expect(Math.abs(after.b.x - after.a.x)).toBeGreaterThan(Math.abs(s.shape!.b.x - s.shape!.a.x) + 20);
+    t.c.run("undo");
+    t.c.run("undo");
+    expect(t.doc.strokes[0]!.shape!.axes!.x).toEqual([-5, 5]);
+    // A drag inside picked axes draws over them instead of moving them.
+    t.c.editItem("shape", (x) => ({ ...x, shape: "line" }) as typeof x);
+    const mid = pageToScreen(t.c.pageT, { x: s.shape!.a.x + 0.3 * (s.shape!.b.x - s.shape!.a.x), y: s.shape!.a.y + 0.3 * (s.shape!.b.y - s.shape!.a.y) });
+    penStroke(t.c, [[mid.x, mid.y], [mid.x + 30, mid.y + 15]]);
+    expect(t.doc.strokes).toHaveLength(2);
+    expect(t.doc.strokes[0]!.shape!.a).toEqual(s.shape!.a);
+    // Tapping inside picks them again; closing the panel lets go.
+    penStroke(t.c, [[mid.x - 10, mid.y + 20]]);
+    expect(t.c.axesPanel?.id).toBe(s.id);
+    t.c.closeAxesPanel();
+    expect(t.c.axesPanel).toBeNull();
+    expect(t.c.editShape).toBeNull();
+  });
+
+  it("lassoed axes: Edit axes… in the menu opens their panel", () => {
+    t.c.setStrip(false);
+    t.c.editItem("shape", (x) => ({ ...x, shape: "axes" }) as typeof x);
+    t.c.run("slot6");
+    const r = t.c.sheetRect;
+    penStroke(t.c, [[r.x + 200, r.y + 200], [r.x + 400, r.y + 320]]);
+    t.c.run("lasso");
+    expect(t.c.axesPanel).toBeNull();
+    penStroke(t.c, [[r.x + 150, r.y + 150], [r.x + 450, r.y + 150], [r.x + 450, r.y + 380], [r.x + 150, r.y + 380], [r.x + 150, r.y + 150]]);
+    const id = t.doc.strokes[0]!.id;
+    expect(t.c.selectionAxes).toBe(id);
+    expect(t.c.openAxesPanel()).toBe(true);
+    expect(t.c.axesPanel?.id).toBe(id);
+    expect(t.c.editAxes(id, { grid: "minor" })).toBe(true);
+    expect(t.c.axesPanel?.shape.axes?.grid).toBe("minor");
+    t.c.closeAxesPanel();
+    expect(t.c.axesPanel).toBeNull();
+    expect(t.c.liveSelection).toEqual([id]);
+  });
+
   it("embedded in a panel, writes in the panel's frame with no strip or Focus", () => {
     const doc = new PageDoc({ id: "calculator", size: "infinite", sheets: 1, strokes: [] });
     const c = new NotebookController({

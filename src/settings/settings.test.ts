@@ -88,3 +88,16 @@ describe("a pen tool's feel", () => {
     expect("feel" in withFeel(3)).toBe(false);
   });
 });
+
+describe("defaults for new axes", () => {
+  it("are read field by field", () => {
+    expect(parseSettings({ version: 2 }).axes).toEqual(DEFAULT_SETTINGS.axes);
+    const s = parseSettings({ version: 2, axes: { tick: { x: 2, y: 0.5 }, grid: "minor", marks: false, numbers: 3, arrows: false } });
+    expect(s.axes).toEqual({ tick: { x: 2, y: 0.5 }, grid: "minor", marks: false, numbers: DEFAULT_SETTINGS.axes.numbers, arrows: false });
+    expect(parseSettings({ version: 2, axes: { tick: { x: -1, y: 1 }, grid: "lots" } }).axes).toMatchObject({ tick: "auto", grid: "none" });
+  });
+  it("let the shape tool draw axes", () => {
+    const s = parseSettings({ version: 2, tools: { items: [{ id: "s", kind: "shape", shape: "axes" }] } });
+    expect(s.tools.items[0]).toMatchObject({ shape: "axes" });
+  });
+});
